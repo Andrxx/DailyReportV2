@@ -109,7 +109,10 @@ namespace DailyReport.Services.Wards
                                     Male = patient.Male,
                                     AgeText = PatientAge.Format(patient),
                                     MkbCode = patient.MkbCode ?? string.Empty,
-                                    HospitalisationDate = patient.HospitalisationDate
+                                    HospitalisationDate = patient.HospitalisationDate,
+                                    HasRash = patient.HasRash,
+                                    HasCareRisk = patient.HasCareRisk,
+                                    IsUntochable = patient.IsUntochable
                                 })
                                 .ToList()
                         };

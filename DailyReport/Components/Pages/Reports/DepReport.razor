@@ -347,8 +347,27 @@
                 {
                     <button type="button" class="fluent-btn-standard" @onclick="LoadPrevious">Загрузить предыдущую сводку</button>
                 }
+                @* Импорт из МИС. На прошлых сутках кнопку не прячем, а показываем неактивной
+                   с подсказкой: коннектор пока отдаёт только текущие сутки. У упрощённой формы
+                   (КДО, платные услуги) данных в МИС нет — кнопки нет вовсе. *@
+                @if (!IsSimpleForm)
+                {
+                    <button type="button" class="fluent-btn-standard report-import-btn"
+                            disabled="@(IsPastDay || Importing)"
+                            title="@ImportButtonHint"
+                            @onclick="ImportFromMis">Загрузить из МИС</button>
+                }
                 <button type="button" class="fluent-btn-standard" @onclick="Print">Печать</button>
             </div>
+
+            @if (!string.IsNullOrEmpty(ImportMessage))
+            {
+                <p class="report-hint report-import-message report-no-print">@ImportMessage</p>
+            }
+            @if (!string.IsNullOrEmpty(ImportError))
+            {
+                <p class="report-unlock-error report-import-error report-no-print">@ImportError</p>
+            }
 
             <div class="report-unlock report-no-print">
                 @if (IsPastDay)

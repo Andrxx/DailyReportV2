@@ -107,6 +107,17 @@ public sealed class WardBoardPatient
     public string MkbCode { get; init; } = string.Empty;
 
     public DateTime HospitalisationDate { get; init; }
+
+    /// <summary>Сыпь.</summary>
+    public bool HasRash { get; init; }
+
+    /// <summary>Риск ВБИ.</summary>
+    public bool HasCareRisk { get; init; }
+
+    /// <summary>«От главного» (в модели поле называется IsUntochable).</summary>
+    public bool IsUntochable { get; init; }
+
+    public bool HasFlags => HasRash || HasCareRisk || IsUntochable;
 }
 
 public static class PatientAge

@@ -4,6 +4,7 @@ using DailyReport.Models.Reports;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Personnel;
 using DailyReport.Services.Reporting;
+using DailyReport.Services.Samson;
 using DailyReport.Services.Security;
 using DailyReport.Services.Wards;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +40,15 @@ builder.Services.AddSingleton<ReportingCalendar>();
 // отчётные сутки пожарной сводки: своя граница 08:00, секция "FireReporting"
 builder.Services.Configure<FireReportingOptions>(builder.Configuration.GetSection("FireReporting"));
 builder.Services.AddSingleton<FireReportingCalendar>();
+
+// импорт сводки из МИС «Самсон»: секция "Samson" (адрес коннектора в коде не прописывается).
+// Пока транспорт — мок в процессе; при появлении Python-коннектора регистрация сменится
+// на AddHttpClient<ISamsonConnector, SamsonConnectorClient>(), сервис-загрузчик не меняется.
+builder.Services.Configure<SamsonOptions>(builder.Configuration.GetSection("Samson"));
+builder.Services.AddScoped<ISamsonConnector, MockSamsonConnector>();
+// разбор контрактного ответа МИС: проверки, раскладка МКБ по строкам, null-семантика
+builder.Services.AddScoped<SamsonReportMapper>();
+builder.Services.AddScoped<SamsonImportService>();
 
 builder.Services.AddOpenApi();
 

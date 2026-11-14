@@ -2283,12 +2283,79 @@ html.dark {
 
 .samson-dash-patient {
     display: grid;
-    grid-template-columns: 1.4ch 4.2ch minmax(0, 1fr) 5.2ch;
+    grid-template-columns: 1.4ch 4.2ch minmax(0, 1fr) 5.2ch 2.4rem;
     align-items: baseline;
     gap: 0.2rem;
     color: inherit;
     font-size: 0.75rem;
     line-height: 0.8125rem;
+}
+
+/* Признаки пациента: иконки 12 px в конце строки, с обводкой цветом текста плитки. */
+.samson-dash-flags {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    justify-content: flex-end;
+    gap: 0.0625rem;
+    min-width: 0;
+    line-height: 0;
+}
+
+.samson-dash-flag {
+    display: block;
+    flex: none;
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+.samson-dash-flag svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    stroke: var(--samson-ward-ink, #101010);
+    stroke-width: 1.15;
+    stroke-linejoin: round;
+    paint-order: stroke fill;
+}
+
+.samson-dash-flag--rash {
+    color: #FF3D8A;
+}
+
+.samson-dash-flag--vbi {
+    color: #FF8A00;
+}
+
+.samson-dash-flag--adm {
+    color: #FFD21E;
+}
+
+.dark .samson-dash-flag--rash {
+    color: #FF7BA8;
+}
+
+.dark .samson-dash-flag--vbi {
+    color: #FFA23A;
+}
+
+.dark .samson-dash-flag--adm {
+    color: #FFD24D;
+}
+
+/* Узкие карточки (≤1500 px): иконки уходят во вторую строку пациента, чтобы
+   не отбирать ширину у кода МКБ и даты. На 1600/1920 они стоят в конце строки. */
+@media (max-width: 1500px) {
+    .samson-dash-patient {
+        grid-template-columns: 1.4ch 4.2ch minmax(0, 1fr) 5.2ch;
+    }
+
+    .samson-dash-flags {
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+        margin-top: 0.0625rem;
+    }
 }
 
 .samson-dash-sex {

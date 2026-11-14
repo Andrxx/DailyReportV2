@@ -83,6 +83,37 @@
                                             <span class="samson-dash-age">@patient.AgeText</span>
                                             <span class="samson-dash-mkb">@(string.IsNullOrWhiteSpace(patient.MkbCode) ? "—" : patient.MkbCode)</span>
                                             <span class="samson-dash-pdate">@patient.HospitalisationDate.ToString("dd.MM")</span>
+                                            @if (patient.HasFlags)
+                                            {
+                                                <span class="samson-dash-flags">
+                                                    @if (patient.HasRash)
+                                                    {
+                                                        <span class="samson-dash-flag samson-dash-flag--rash" title="Сыпь" aria-label="Сыпь">
+                                                            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                                                <path fill="currentColor" fill-rule="evenodd" d="M2 8a6 6 0 1 0 12 0A6 6 0 1 0 2 8z M4.8 6.2a1 1 0 1 0 2 0 1 1 0 1 0-2 0z M9.2 6.6a1 1 0 1 0 2 0 1 1 0 1 0-2 0z M5.4 9.9a1 1 0 1 0 2 0 1 1 0 1 0-2 0z M8.7 9.6a1 1 0 1 0 2 0 1 1 0 1 0-2 0z M7.2 12.4a.85.85 0 1 0 1.7 0 .85.85 0 1 0-1.7 0z" />
+                                                            </svg>
+                                                        </span>
+                                                    }
+                                                    @if (patient.HasCareRisk)
+                                                    {
+                                                        <span class="samson-dash-flag samson-dash-flag--vbi" title="Риск ВБИ" aria-label="Риск ВБИ">
+                                                            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                                                <rect x="2.9" y="1.1" width="10.2" height="1.95" rx="0.97" fill="currentColor" />
+                                                                <rect x="2.9" y="12.95" width="10.2" height="1.95" rx="0.97" fill="currentColor" />
+                                                                <path fill="currentColor" d="M4.4 3.1h7.2c0 2.2-2 3.4-3 4.6 1 1.2 3 2.4 3 4.6H4.4c0-2.2 2-3.4 3-4.6-1-1.2-3-2.4-3-4.6z" />
+                                                            </svg>
+                                                        </span>
+                                                    }
+                                                    @if (patient.IsUntochable)
+                                                    {
+                                                        <span class="samson-dash-flag samson-dash-flag--adm" title="От главного" aria-label="От главного">
+                                                            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                                                <path fill="currentColor" fill-rule="evenodd" d="M8 3.1c-3.4 0-6.1 2.3-7 4.9.9 2.6 3.6 4.9 7 4.9s6.1-2.3 7-4.9c-.9-2.6-3.6-4.9-7-4.9z M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z M8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" />
+                                                            </svg>
+                                                        </span>
+                                                    }
+                                                </span>
+                                            }
                                         </div>
                                     }
 

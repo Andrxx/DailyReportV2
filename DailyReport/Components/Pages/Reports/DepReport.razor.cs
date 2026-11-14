@@ -5,6 +5,7 @@ using DailyReport.Models.Reports;
 using DailyReport.Services.Personnel;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Reporting;
+using DailyReport.Services.Samson;
 using DailyReport.Services.Security;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
@@ -28,6 +29,7 @@ namespace DailyReport.Components.Pages.Reports
         [Inject] private ApplicationContext Context { get; set; } = null!;
         [Inject] private NavigationManager Navigation { get; set; } = null!;
         [Inject] private IJSRuntime JsRuntime { get; set; } = null!;
+        [Inject] private SamsonImportService SamsonImporter { get; set; } = null!;
 
         [Parameter] public int DepartmentId { get; set; }
 
@@ -346,6 +348,89 @@ namespace DailyReport.Components.Pages.Reports
             }
 
             await LoadReportAsync();
+        }
+
+        // --- импорт сводки из МИС «Самсон» ---
+        /// <summary>Идёт загрузка: кнопка неактивна, повторное нажатие не проходит.</summary>
+        private bool Importing { get; set; }
+
+        /// <summary>Успешное сообщение после импорта.</summary>
+        private string? ImportMessage { get; set; }
+
+        /// <summary>Причина отказа импорта.</summary>
+        private string? ImportError { get; set; }
+
+        /// <summary>Подсказка на кнопке — объясняет неактивное состояние.</summary>
+        public string ImportButtonHint => IsPastDay
+            ? "Импорт из МИС доступен только за текущие отчётные сутки."
+            : Importing
+                ? "Идёт загрузка сводки из МИС…"
+                : "Запросить сводку отделения из МИС «Самсон».";
+
+        /// <summary>
+        /// Загрузка сводки отделения из МИС и сохранение её в нашу БД.
+        ///
+        /// Сейчас доступно только за текущие отчётные сутки: коннектор пока не умеет
+        /// отдавать произвольную дату. Сервис-загрузчик при этом сразу принимает дату,
+        /// поэтому включение прошлых суток сведётся к снятию условия в разметке.
+        ///
+        /// Подтверждение запрашивается по той же логике, что у «Загрузить предыдущую сводку»:
+        /// если сводка за эти сутки уже есть, значения из МИС её заменят.
+        /// </summary>
+        private async Task ImportFromMis()
+        {
+            if (IsPastDay || IsSimpleForm || Importing || Department is null) return;
+
+            ImportError = null;
+            ImportMessage = null;
+            Importing = true;
+            await InvokeAsync(StateHasChanged);
+
+            try
+            {
+                var existing = await Task.Run(() =>
+                    DepReportService.GetByNumberNoTracking(DepartmentId, ReportDate));
+
+                if (existing is not null)
+                {
+                    // Пока спрашиваем — кнопка снова активна, иначе диалог выглядит
+                    // как зависшая страница. После ответа возвращаем признак загрузки.
+                    Importing = false;
+                    await InvokeAsync(StateHasChanged);
+
+                    var proceed = await JsRuntime.InvokeAsync<bool>("confirm",
+                        "Загрузить данные из МИС?\n" +
+                        "Сводка за эти сутки уже заполнена — значения, которые приходят из МИС, будут заменены.");
+
+                    if (!proceed) return;
+
+                    Importing = true;
+                    await InvokeAsync(StateHasChanged);
+                }
+
+                var result = await SamsonImporter.ImportAsync(DepartmentId, Department.Name, ReportDate);
+
+                if (!result.Success)
+                {
+                    ImportError = result.Message;
+                    return;
+                }
+
+                ImportMessage = result.Message;
+
+                // Перечитываем строку из БД: форма показывает сохранённое, а «Состоит»
+                // пересчитывается по новым значениям движения.
+                await LoadReportAsync();
+            }
+            catch (Exception ex)
+            {
+                ImportError = "Не удалось загрузить сводку из МИС: " + ex.Message;
+            }
+            finally
+            {
+                Importing = false;
+                await InvokeAsync(StateHasChanged);
+            }
         }
 
         /// <summary>
