@@ -139,7 +139,23 @@
             <div class="report-foot report-no-print">
                 <button type="button" class="fluent-btn-accent" @onclick="PrintPersonnel">Печать списка персонала</button>
                 <button type="button" class="fluent-btn-standard" @onclick="PrintTable">Печать таблицы</button>
+                @* Численность людей по подразделениям берётся из витрины «Самсона».
+                   Персонал, уход и нетранспортабельные в витрине не запрашиваются и
+                   остаются ручным вводом. *@
+                <button type="button" class="fluent-btn-standard report-import-btn"
+                        disabled="@Importing"
+                        title="@ImportButtonHint"
+                        @onclick="ImportFromSamson">Загрузить из Самсона</button>
             </div>
+
+            @if (!string.IsNullOrEmpty(ImportMessage))
+            {
+                <p class="report-hint report-import-message report-no-print">@ImportMessage</p>
+            }
+            @if (!string.IsNullOrEmpty(ImportError))
+            {
+                <p class="report-unlock-error report-import-error report-no-print">@ImportError</p>
+            }
         }
     </div>
 </div>

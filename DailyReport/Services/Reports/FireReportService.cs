@@ -7,7 +7,7 @@ namespace DailyReport.Services.Reports
     /// <summary>
     /// Сервис работы с пожарной сводкой (разрез 2). Отбор строк — по паре
     /// (подразделение, отчётные сутки пожарной сводки): граница суток у пожарной
-    /// сводки своя, 08:00, и считается через <see cref="Reporting.FireReportingCalendar"/>.
+    /// сводки своя, 06:00, и считается через <see cref="Reporting.FireReportingCalendar"/>.
     /// </summary>
     public class FireReportService
     {

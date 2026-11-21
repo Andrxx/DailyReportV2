@@ -1,0 +1,477 @@
+using System.Globalization;
+using DailyReport.Services.Reporting;
+
+namespace DailyReport.Services.Samson.Mart
+{
+    /// <summary>
+    /// Считает сводку из строк витрины. Здесь живёт вся арифметика, которую мы намеренно
+    /// НЕ просили у МИС: движение, нозологии, кислород, уход, социальные статусы,
+    /// транспортабельность, итоги пожарной сводки.
+    ///
+    /// Результат для сводки отделения отдаётся в виде КОНТРАКТНОГО DTO
+    /// (<see cref="SamsonDepartmentReport"/>), поэтому дальше работает существующий
+    /// <see cref="SamsonReportMapper"/> — проверки, <c>null</c>/<c>0</c>-семантика,
+    /// классификатор МКБ и upsert не дублируются.
+    ///
+    /// Отчётные сутки определяются <see cref="ReportingCalendar"/> (граница 07:00):
+    /// событие относится к суткам не «по календарной дате», а по тому, какие сутки
+    /// форма считает текущими.
+    /// </summary>
+    public sealed class SamsonMartAggregator
+    {
+        private readonly ReportingCalendar _calendar;
+
+        public SamsonMartAggregator(ReportingCalendar calendar)
+        {
+            _calendar = calendar;
+        }
+
+        // ------------------------------------------------------------------
+        // Сводка отделения
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Собирает ответ «как от коннектора» из строк одного отделения.
+        /// </summary>
+        /// <param name="atStartAdults">
+        /// «Состояло» взрослых — ТОЛЬКО из нашей сводки за предыдущие отчётные сутки.
+        /// Витрина этого значения не отдаёт (состоит из движений текущих суток).
+        /// <c>null</c> — прошлой сводки нет: поле остаётся незаполненным
+        /// (с предупреждением), тождеством движения не подменяется.
+        /// </param>
+        public SamsonDepartmentBundle BuildDepartmentReport(
+            SamsonMartSlice slice,
+            IReadOnlyList<SamsonMartRow> rows,
+            int samsonDepartmentId,
+            string ourDepartmentName,
+            DateOnly reportDate,
+            int? atStartAdults,
+            int? atStartChildren)
+        {
+            var notes = new List<string>();
+
+            var child = new Dictionary<SamsonMartRow, bool>();
+            var missingBirth = 0;
+
+            foreach (var row in rows)
+            {
+                if (row.BirthDate is null)
+                {
+                    missingBirth++;
+                }
+
+                child[row] = SamsonMartAge.IsChild(row.BirthDate, reportDate);
+            }
+
+            if (missingBirth > 0)
+            {
+                notes.Add($"У {missingBirth} строк нет даты рождения — они отнесены к взрослым.");
+            }
+
+            // Витрина не отдаёт клинических подробностей (кислород, транспортабельность,
+            // соцстатусы, палаты): эти разделы остаются ручными, нулями не затираются.
+            var detailsMissing = rows.Count > 0 && rows.All(r => r.ClinicalDetailsMissing);
+            if (detailsMissing)
+            {
+                notes.Add(
+                    "Источник не отдаёт кислород, транспортабельность и социальные статусы — " +
+                    "эти разделы сводки не заполняются.");
+            }
+
+            // Статус строки может быть не распознан: тогда неизвестно не только движение,
+            // но и кто именно находится в отделении. Гадать нельзя — поля остаются null.
+            var unrecognized = rows.Count(r => !r.StatusRecognized);
+            var unknownClosed = unrecognized > 0;
+            if (unknownClosed)
+            {
+                notes.Add(
+                    $"Статус не распознан у {unrecognized} строк витрины — выбывшие, переведённые, " +
+                    "умершие и число состоящих не определены, эти поля сводки не заполняются.");
+            }
+
+            // Один пациент может встречаться несколько раз (поступление и закрытие —
+            // разные движения). Для «находится в отделении сейчас» берём ПОСЛЕДНЕЕ
+            // движение пациента, иначе выбывший считался бы дважды.
+            var latest = LatestPerPatient(rows);
+
+            var inDepartment = latest
+                .Where(r => r.StatusRecognized && IsStatus(r, "in_department"))
+                .ToList();
+
+            int? endAdults = unrecognized == 0 ? inDepartment.Count(r => !child[r]) : null;
+            int? endChildren = unrecognized == 0 ? inDepartment.Count(r => child[r]) : null;
+
+            int admittedAdults = 0, admittedChildren = 0;
+            int transferredInAdults = 0, transferredInChildren = 0;
+            int transferredOutAdults = 0, transferredOutChildren = 0;
+            int dischargedAdults = 0, dischargedChildren = 0;
+            int diedAdults = 0, diedChildren = 0;
+
+            foreach (var row in rows)
+            {
+                // Закрытое движение — это факт выбытия/перевода/смерти, а не поступление:
+                // время в строке относится к закрытию, поэтому в «Поступило» не идёт.
+                if (row.StatusRecognized && IsClosed(row))
+                {
+                    if (InDay(row.StatusAt, reportDate))
+                    {
+                        switch (Normalize(row.DepartureType))
+                        {
+                            case "home":
+                            case "to_other_mo":
+                                if (child[row]) dischargedChildren++;
+                                else dischargedAdults++;
+                                break;
+
+                            case "transfer_ward":
+                                if (child[row]) transferredOutChildren++;
+                                else transferredOutAdults++;
+                                break;
+
+                            case "died":
+                                if (child[row]) diedChildren++;
+                                else diedAdults++;
+                                break;
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (InDay(row.ReceivedAt, reportDate))
+                {
+                    var arrival = Normalize(row.ArrivalType);
+                    if (arrival is "new" or "from_other_mo")
+                    {
+                        if (child[row]) admittedChildren++;
+                        else admittedAdults++;
+                    }
+                    else if (arrival == "transfer_in")
+                    {
+                        if (child[row]) transferredInChildren++;
+                        else transferredInAdults++;
+                    }
+                }
+            }
+
+            var startAdults = ResolveAtStart("взрослые", atStartAdults, notes);
+            var startChildren = ResolveAtStart("дети", atStartChildren, notes);
+
+            var diagnoses = inDepartment
+                .Where(r => !string.IsNullOrWhiteSpace(r.MkbCode))
+                .GroupBy(r => r.MkbCode!.Trim().ToUpperInvariant(), StringComparer.Ordinal)
+                .Select(group => new SamsonDiagnosisRow
+                {
+                    Mkb = group.Key,
+                    Adults = group.Count(r => !child[r]),
+                    Children = group.Count(r => child[r])
+                })
+                .OrderBy(row => row.Mkb, StringComparer.Ordinal)
+                .ToList();
+
+            var social = new List<SamsonSocialRow>
+            {
+                SocialRow(inDepartment, child, "outRegions", r => r.IsOutRegion),
+                SocialRow(inDepartment, child, "forein", r => r.IsForeignCitizen),
+                SocialRow(inDepartment, child, "LNR_DNR", r => r.IsLnrDnr),
+                SocialRow(inDepartment, child, "otherUkrane", r => r.IsOtherUkraine),
+                SocialRow(inDepartment, child, "restZone", r => r.IsRestZone),
+                SocialRow(inDepartment, child, "pregnant", r => r.IsPregnant)
+            };
+
+            // В таком источнике размечена только беременность. Остальные
+            // соцстатусы неизвестны (не ноль): не затираем ручной ввод пустыми строками.
+            if (detailsMissing)
+            {
+                social = social.Where(row => row.Code == "pregnant").ToList();
+            }
+
+            // Кислорода в таком источнике нет вовсе — блок не отправляем.
+            var oxygen = detailsMissing
+                ? null
+                : new SamsonOxygen
+                {
+                    Ivl = OxygenPair(inDepartment, child, "ivl"),
+                    Nivl = OxygenPair(inDepartment, child, "nivl"),
+                    NivlVpo = OxygenPair(inDepartment, child, "nivl_vpo"),
+                    NivlMask = OxygenPair(inDepartment, child, "nivl_mask"),
+                    FaceMask = OxygenPair(inDepartment, child, "face_mask")
+                };
+
+            var care = new SamsonCare
+            {
+                Total = inDepartment.Count(r => r.NeedsCare == true),
+                // «Дети до 4 лет и инвалиды» в таком источнике не размечены.
+                Under4OrDisabledChildren = detailsMissing ? null : inDepartment.Count(r => r.CareDisordered == true)
+            };
+
+            var report = new SamsonDepartmentReport
+            {
+                SchemaVersion = "1.0",
+                AsOf = slice.SnapshotAt,
+                GeneratedAt = DateTimeOffset.Now,
+                Date = reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                DepartmentName = ourDepartmentName,
+                DepartmentId = null,
+                Source = new SamsonSource
+                {
+                    OrgStructureId = samsonDepartmentId,
+                    Name = rows.Count > 0 ? rows[0].DepartmentName : ourDepartmentName
+                },
+                Movement = new SamsonMovement
+                {
+                    AtStart = Pair(startAdults, startChildren),
+                    Admitted = Pair(admittedAdults, admittedChildren),
+                    TransferredIn = Pair(transferredInAdults, transferredInChildren),
+                    // Закрытые движения неизвестны, если статус хотя бы одной строки
+                    // не распознан: не ноль, а «неизвестно».
+                    TransferredOut = unknownClosed ? Pair(null, null) : Pair(transferredOutAdults, transferredOutChildren),
+                    Discharged = unknownClosed ? Pair(null, null) : Pair(dischargedAdults, dischargedChildren),
+                    Died = unknownClosed ? Pair(null, null) : Pair(diedAdults, diedChildren),
+                    AtEnd = Pair(endAdults, endChildren)
+                },
+                Diagnoses = diagnoses,
+                Social = social,
+                Oxygen = oxygen,
+                Care = care,
+                Warnings = notes
+                    .Select(note => new SamsonWarning { Code = "mart", Message = note })
+                    .ToList()
+            };
+
+            return new SamsonDepartmentBundle
+            {
+                Report = report,
+                // Часть движения неизвестна, если не распознан статус строки или нет
+                // сводки прошлых суток («Состояло»): маппер надо вызывать в нестрогом
+                // режиме, иначе импорт будет отклонён.
+                MovementIsPartial = unknownClosed || startAdults is null || startChildren is null,
+                // Раздел «Транспортабельность» есть не во всех срезах: если в витрине
+                // по нему нет ни одного значения, ручной ввод не затирается нулями.
+                TransportabilityPresent = !detailsMissing && rows.Any(r => !string.IsNullOrWhiteSpace(r.Transportability)),
+                AmbulatoryAdults = TransportCount(inDepartment, child, false, "ambulatory"),
+                AmbulatoryChildren = TransportCount(inDepartment, child, true, "ambulatory"),
+                TransportableAdults = TransportCount(inDepartment, child, false, "transportable"),
+                TransportableChildren = TransportCount(inDepartment, child, true, "transportable"),
+                NonTransportableAdults = TransportCount(inDepartment, child, false, "non_transportable"),
+                NonTransportableChildren = TransportCount(inDepartment, child, true, "non_transportable")
+            };
+        }
+
+        // ------------------------------------------------------------------
+        // Пожарная сводка
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Численность людей для пожарной сводки: только пациенты, которые находятся
+        /// в подразделении СЕЙЧАС (выписанные не считаются). Персонал в витрине
+        /// не запрашивается — его вводят вручную.
+        /// </summary>
+        public SamsonFireBundle BuildFire(SamsonMartSlice slice, IReadOnlyList<SamsonMartRow> rows, DateOnly day)
+        {
+            var notes = new List<string>();
+            var child = rows.ToDictionary(r => r, r => SamsonMartAge.IsChild(r.BirthDate, day));
+
+            // Один пациент — одна строка на доске: берём его последнее движение,
+            // иначе выбывший сегодня считался бы находящимся в отделении.
+            var inDepartment = LatestPerPatient(rows)
+                .Where(r => r.StatusRecognized && IsStatus(r, "in_department"))
+                .ToList();
+
+            return new SamsonFireBundle
+            {
+                Adults = inDepartment.Count(r => !child[r]),
+                Children = inDepartment.Count(r => child[r]),
+                Care = inDepartment.Count(r => r.NeedsCare == true),
+                NonTransportableAdults = inDepartment.Count(r => !child[r] && Normalize(r.Transportability) == "non_transportable"),
+                NonTransportableChildren = inDepartment.Count(r => child[r] && Normalize(r.Transportability) == "non_transportable"),
+                // Если транспортабельности в источнике нет — нетранспортабельных
+                // не считаем вовсе, чтобы не обнулить ручной ввод.
+                NonTransportableKnown = rows.Any(r => !string.IsNullOrWhiteSpace(r.Transportability)),
+                AsOf = slice.SnapshotAt,
+                Notes = notes
+            };
+        }
+
+        // ------------------------------------------------------------------
+        // Пациенты палат
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Строки для разреза «Палаты»: только те, кто находится в отделении сейчас
+        /// и кому известен номер палаты. Выбывшие/переведённые на доску не попадают.
+        /// Флаги пациента (сыпь, риск ВБИ, «от главного») в витрине — резервные колонки:
+        /// в «Самсоне» их нет, поэтому в пациентов они НЕ переносятся.
+        /// </summary>
+        public IReadOnlyList<SamsonWardPatient> BuildWardPatients(IReadOnlyList<SamsonMartRow> rows)
+        {
+            return LatestPerPatient(rows)
+                .Where(r => r.StatusRecognized && IsStatus(r, "in_department"))
+                .Where(r => !string.IsNullOrWhiteSpace(r.WardNumber))
+                .Select(r => new SamsonWardPatient
+                {
+                    WardNumber = r.WardNumber!.Trim(),
+                    Name = r.PatientFio.Trim(),
+                    Sex = string.IsNullOrWhiteSpace(r.Sex) ? null : r.Sex.Trim(),
+                    BirthDate = r.BirthDate,
+                    MkbCode = string.IsNullOrWhiteSpace(r.MkbCode) ? null : r.MkbCode.Trim(),
+                    MkbText = string.IsNullOrWhiteSpace(r.MkbText) ? null : r.MkbText.Trim(),
+                    AdmissionDate = r.AdmissionDate
+                })
+                .ToList();
+        }
+
+        // ------------------------------------------------------------------
+        // Помощники
+        // ------------------------------------------------------------------
+
+        private static bool IsStatus(SamsonMartRow row, string status)
+            => string.Equals(row.PatientStatus?.Trim(), status, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Закрытое движение: пациент ушёл из отделения (выбыл, переведён, умер).</summary>
+        private static bool IsClosed(SamsonMartRow row)
+            => !IsStatus(row, "in_department");
+
+        /// <summary>
+        /// Последнее движение каждого пациента в пределах отделения. В витрине движения
+        /// у одного человека может быть несколько строк (поступление и закрытие),
+        /// а состояние «находится в отделении» определяется последней из них.
+        /// </summary>
+        private static List<SamsonMartRow> LatestPerPatient(IReadOnlyList<SamsonMartRow> rows)
+            => rows
+                .GroupBy(r => r.PatientId)
+                .Select(group => group
+                    .OrderByDescending(r => r.StatusAt ?? r.ReceivedAt ?? DateTimeOffset.MinValue)
+                    .First())
+                .ToList();
+
+        private bool InDay(DateTimeOffset? moment, DateOnly reportDate)
+            => moment is not null && _calendar.GetReportDay(moment.Value) == reportDate;
+
+        private static string? Normalize(string? value)
+            => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
+
+        private static SamsonPair Pair(int? adults, int? children)
+            => new() { Adults = adults, Children = children };
+
+        private static SamsonSocialRow SocialRow(
+            List<SamsonMartRow> rows,
+            Dictionary<SamsonMartRow, bool> child,
+            string code,
+            Func<SamsonMartRow, bool?> flag)
+            => new()
+            {
+                Code = code,
+                Adults = rows.Count(r => !child[r] && flag(r) == true),
+                Children = rows.Count(r => child[r] && flag(r) == true)
+            };
+
+        private static SamsonPair OxygenPair(
+            List<SamsonMartRow> rows,
+            Dictionary<SamsonMartRow, bool> child,
+            string oxygenType)
+            => Pair(
+                rows.Count(r => !child[r] && Normalize(r.OxygenType) == oxygenType),
+                rows.Count(r => child[r] && Normalize(r.OxygenType) == oxygenType));
+
+        private static int TransportCount(
+            List<SamsonMartRow> rows,
+            Dictionary<SamsonMartRow, bool> child,
+            bool children,
+            string transportability)
+            => rows.Count(r => child[r] == children && Normalize(r.Transportability) == transportability);
+
+        /// <summary>
+        /// «Состояло» берётся ТОЛЬКО из нашей БД — сводки за предыдущие отчётные сутки.
+        /// Витрина состоит из движений текущих суток и людей, состоявших до их начала,
+        /// не содержит вовсе, поэтому тождеством движения это значение не подменяется:
+        /// нет прошлой сводки — поле остаётся незаполненным (<c>null</c>).
+        /// </summary>
+        private static int? ResolveAtStart(string group, int? fromDatabase, List<string> notes)
+        {
+            if (fromDatabase is int value)
+            {
+                return Math.Max(0, value);
+            }
+
+            notes.Add(
+                $"Сводки за предыдущие сутки нет — «Состояло» ({group}) не заполнено: " +
+                "это значение берётся только из сводки предыдущих суток, в витрине его нет.");
+
+            return null;
+        }
+    }
+
+    /// <summary>Сводка отделения плюс значения, которых нет в контракте (транспортабельность).</summary>
+    public sealed class SamsonDepartmentBundle
+    {
+        public required SamsonDepartmentReport Report { get; init; }
+
+        /// <summary>
+        /// В блоке движения часть значений неизвестна (не распознан статус строки
+        /// либо нет сводки прошлых суток для «Состояло»).
+        /// Маппер вызывается в нестрогом режиме: <c>null</c> поля не пишутся.
+        /// </summary>
+        public bool MovementIsPartial { get; init; }
+
+        /// <summary>
+        /// В срезе есть хотя бы одно значение транспортабельности. Если нет — наши
+        /// шесть полей не меняются: в «Самсоне» этого разреза может не быть вовсе.
+        /// </summary>
+        public bool TransportabilityPresent { get; init; }
+
+        public int AmbulatoryAdults { get; init; }
+
+        public int AmbulatoryChildren { get; init; }
+
+        public int TransportableAdults { get; init; }
+
+        public int TransportableChildren { get; init; }
+
+        public int NonTransportableAdults { get; init; }
+
+        public int NonTransportableChildren { get; init; }
+    }
+
+    /// <summary>Числа пожарной сводки, посчитанные из витрины.</summary>
+    public sealed class SamsonFireBundle
+    {
+        public int Adults { get; init; }
+
+        public int Children { get; init; }
+
+        public int Care { get; init; }
+
+        public int NonTransportableAdults { get; init; }
+
+        public int NonTransportableChildren { get; init; }
+
+        /// <summary>
+        /// В срезе есть транспортабельность. Если нет (источник без клинических
+        /// подробностей) — нетранспортабельных не пишем, иначе затрём ручной ввод нулями.
+        /// </summary>
+        public bool NonTransportableKnown { get; init; }
+
+        public DateTimeOffset AsOf { get; init; }
+
+        public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
+    }
+
+    /// <summary>Пациент для разреза «Палаты» (только то, что витрина действительно отдаёт).</summary>
+    public sealed class SamsonWardPatient
+    {
+        public required string WardNumber { get; init; }
+
+        public required string Name { get; init; }
+
+        public string? Sex { get; init; }
+
+        public DateOnly? BirthDate { get; init; }
+
+        public string? MkbCode { get; init; }
+
+        public string? MkbText { get; init; }
+
+        public DateOnly? AdmissionDate { get; init; }
+    }
+}

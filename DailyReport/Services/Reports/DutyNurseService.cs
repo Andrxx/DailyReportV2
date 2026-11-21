@@ -15,9 +15,9 @@ namespace DailyReport.Services.Reports
     public sealed record AddedNurseContact(int Department, string Name, string? Phone);
 
     /// <summary>
-    /// Дежурные медицинские сёстры пожарной сводки (разрез 2). Отбор строк, как в первой
-    /// версии, идёт по окну времени ввода: сутки пожарной сводки начинаются в 08:00
-    /// (<see cref="FireReportingCalendar.DayCutoff"/>) и длятся до 08:00 следующего дня.
+    /// Дежурные медицинские сёстры пожарной сводки (разрез 2). Отбор строк идёт
+    /// по окну времени ввода: сутки пожарной сводки начинаются в 06:00
+    /// (<see cref="FireReportingCalendar.DayCutoff"/>) и длятся до 06:00 следующего дня.
     /// Поле <c>department</c> хранит номер отделения (совпадает с <see cref="Department.Id"/>),
     /// как в таблице DutyNurses первой версии.
     /// </summary>
@@ -129,7 +129,7 @@ namespace DailyReport.Services.Reports
         }
 
         /// <summary>
-        /// Границы отчётных суток пожарной сводки: от 08:00 текущей даты до 08:00 следующей.
+        /// Границы отчётных суток пожарной сводки: от 06:00 текущей даты до 06:00 следующей.
         /// </summary>
         private (DateTime start, DateTime end) DayWindow()
         {

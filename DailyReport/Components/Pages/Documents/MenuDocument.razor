@@ -1,0 +1,133 @@
+@page "/documents/{DepartmentId:int}/{Key}"
+@using DailyReport.Models.PersonelFolder
+@using DailyReport.Services.Documents
+
+<PageTitle>Порционник</PageTitle>
+
+<div class="doc-layout">
+    <p class="doc-back report-no-print">
+        <a href="@DocumentRoutes.Department(DepartmentId)" class="fluent-link">&larr; Документы отделения</a>
+    </p>
+
+    @if (UnknownDocument)
+    {
+        <div class="doc-card">
+            <h1 class="page-title">Документ не найден</h1>
+            <p class="doc-lead">В разделе нет документа с ключом «@Key».</p>
+        </div>
+    }
+    else if (Document is null)
+    {
+        <div class="doc-card">
+            <h1 class="page-title">Отделение не найдено</h1>
+            <p class="doc-lead">Отделения с идентификатором @DepartmentId нет.</p>
+        </div>
+    }
+    else
+    {
+        <div class="doc-card doc-menu">
+            <div class="doc-head">
+                <p class="doc-eyebrow">Документация</p>
+                <h1 class="doc-title">Порционник</h1>
+                <p class="doc-department">@Document.DepartmentName</p>
+                <p class="doc-date">@Document.ReportDate.ToString("dd.MM.yyyy")</p>
+            </div>
+
+            @if (Document.Wards.Count == 0)
+            {
+                <p class="doc-lead">В отделении нет пациентов — порционник пуст.</p>
+            }
+            else
+            {
+                <table class="doc-table">
+                    <colgroup>
+                        <col class="doc-col-name" />
+                        <col class="doc-col-age" />
+                        <col class="doc-col-diagnosis" />
+                        <col class="doc-col-diet" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th>ФИО</th>
+                            <th>Возраст</th>
+                            <th>Диагноз</th>
+                            <th>Стол</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ward in Document.Wards)
+                        {
+                            <tr class="doc-ward">
+                                <td colspan="4">
+                                    Палата @ward.Number
+                                    <span class="doc-ward-count">@ward.Patients.Count чел.</span>
+                                </td>
+                            </tr>
+
+                            @foreach (var patient in ward.Patients)
+                            {
+                                <tr class="doc-row @(patient.Diet is null ? "doc-row-missing" : null)">
+                                    <td class="doc-name">@patient.Name</td>
+                                    <td class="doc-age">@patient.AgeText</td>
+                                    <td class="doc-diagnosis">@patient.Diagnosis</td>
+                                    <td class="doc-diet-cell">
+                                        <select class="fluent-input doc-diet doc-screen-only"
+                                                value="@(patient.Diet?.ToString() ?? string.Empty)"
+                                                @onchange="e => SetDiet(patient, e.Value?.ToString())">
+                                            <option value="">— не задан —</option>
+                                            @for (var diet = MenuDocumentService.MinDiet; diet <= MenuDocumentService.MaxDiet; diet++)
+                                            {
+                                                var value = diet.ToString();
+                                                <option value="@value">Стол @value</option>
+                                            }
+                                        </select>
+                                        <span class="doc-print-only">@MenuDocumentService.DietText(patient.Diet)</span>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <div class="doc-sign">
+                <label class="doc-label" for="docNurse">Дежурная медицинская сестра</label>
+                <select id="docNurse" class="fluent-input doc-nurse doc-screen-only"
+                        value="@DutyNurse"
+                        @onchange="e => SetNurse(e.Value?.ToString())">
+                    <option value="">— не выбрана —</option>
+                    @foreach (var nurse in Nurses)
+                    {
+                        <option value="@nurse.Name">@nurse.Name</option>
+                    }
+                    @if (!string.IsNullOrEmpty(DutyNurse) && !Nurses.Any(n => string.Equals(n.Name, DutyNurse, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        <option value="@DutyNurse">@DutyNurse</option>
+                    }
+                </select>
+                <span class="doc-print-only doc-nurse-print">@(string.IsNullOrEmpty(DutyNurse) ? "—" : DutyNurse)</span>
+
+                <div class="doc-signature">
+                    <span class="doc-signature-caption">Подпись</span>
+                    <span class="doc-signature-line"></span>
+                </div>
+            </div>
+
+            <div class="doc-foot report-no-print">
+                <button type="button" class="fluent-btn-accent @(SaveSweep ? "save-sweep" : null)"
+                        disabled="@Saving" @onclick="Save">Сохранить</button>
+                <button type="button" class="fluent-btn-standard"
+                        disabled="@Saving" @onclick="Print">Печать</button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                <p class="doc-error report-no-print">@ErrorMessage</p>
+            }
+            @if (!string.IsNullOrEmpty(SuccessMessage))
+            {
+                <p class="doc-success report-no-print">@SuccessMessage</p>
+            }
+        </div>
+    }
+</div>

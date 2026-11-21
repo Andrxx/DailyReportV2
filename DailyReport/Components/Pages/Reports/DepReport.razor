@@ -347,15 +347,15 @@
                 {
                     <button type="button" class="fluent-btn-standard" @onclick="LoadPrevious">Загрузить предыдущую сводку</button>
                 }
-                @* Импорт из МИС. На прошлых сутках кнопку не прячем, а показываем неактивной
-                   с подсказкой: коннектор пока отдаёт только текущие сутки. У упрощённой формы
-                   (КДО, платные услуги) данных в МИС нет — кнопки нет вовсе. *@
+                @* Загрузка из витрины «Самсона». На прошлых сутках кнопку не прячем, а показываем
+                   неактивной с подсказкой: витрина хранит только текущий срез, истории в ней нет.
+                   У упрощённой формы (КДО, платные услуги) данных в «Самсоне» нет — кнопки нет вовсе. *@
                 @if (!IsSimpleForm)
                 {
                     <button type="button" class="fluent-btn-standard report-import-btn"
                             disabled="@(IsPastDay || Importing)"
                             title="@ImportButtonHint"
-                            @onclick="ImportFromMis">Загрузить из МИС</button>
+                            @onclick="ImportFromMis">Загрузить из Самсона</button>
                 }
                 <button type="button" class="fluent-btn-standard" @onclick="Print">Печать</button>
             </div>

@@ -20,6 +20,12 @@ namespace DailyReport.Models.WardsModels
         public bool IsDisodered { get; set; }
         public bool HasCareRisk { get; set; }
 
+        /// <summary>
+        /// Стол (диета) по Певзнеру, 1–15. Пусто — стол не назначен.
+        /// Заполняется в порционнике («Документация»), в форме палат не редактируется.
+        /// </summary>
+        public int? Diet { get; set; }
+
     }
 
     public class WardTransferData

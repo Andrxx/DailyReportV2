@@ -1,6 +1,7 @@
 using DailyReport.Models;
 using DailyReport.Models.WardsModels;
 using DailyReport.Services.Reports;
+using DailyReport.Services.Samson.Mart;
 using DailyReport.Services.Wards;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -108,6 +109,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     [Inject] private ApplicationContext Context { get; set; } = default!;
 
     [Inject] private IJSRuntime Js { get; set; } = default!;
+
+    [Inject] private SamsonMartImportService SamsonMartImporter { get; set; } = default!;
 
     [Parameter] public int DepartmentId { get; set; }
 
@@ -266,6 +269,79 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         Error = PatientService.MoveToWard(patientId, wardNumber, out var error) ? null : error;
         LoadCards();
         await InvokeAsync(StateHasChanged);
+    }
+
+    // --- загрузка пациентов из витрины «Самсона» (разрез 3) ---
+
+    /// <summary>Идёт загрузка: кнопка неактивна, повторное нажатие не проходит.</summary>
+    private bool Importing { get; set; }
+
+    /// <summary>Сообщение об успешной загрузке (сколько добавлено/обновлено/пропущено).</summary>
+    private string? ImportMessage { get; set; }
+
+    /// <summary>Причина отказа загрузки.</summary>
+    private string? ImportError { get; set; }
+
+    /// <summary>Подсказка на кнопке.</summary>
+    public string ImportButtonHint => Importing
+        ? "Идёт загрузка пациентов из «Самсона»…"
+        : "Запросить пациентов отделения из витрины «Самсона». " +
+          "Флаги (сыпь, риск ВБИ, «от главного») в МИС не передаются и сохраняются как есть.";
+
+    /// <summary>
+    /// Переносит пациентов отделения из витрины на доску палат: upsert по ФИО,
+    /// НИЧЕГО не удаляет — пациента, которого нет в срезе, оставляем на доске.
+    /// Паспортные данные заполняются из МИС; флаги пациента и «закрыта» остаются нашими.
+    ///
+    /// Подтверждение — как у остальных импортов: если пациенты на доске уже есть,
+    /// их данные будут заменены значениями витрины.
+    /// </summary>
+    private async Task ImportFromSamson()
+    {
+        if (Importing || Department is null) return;
+
+        ImportError = null;
+        ImportMessage = null;
+        Importing = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            if (OccupiedTotal > 0)
+            {
+                Importing = false;
+                await InvokeAsync(StateHasChanged);
+
+                var proceed = await Js.InvokeAsync<bool>("confirm",
+                    "Загрузить пациентов из «Самсона»?\n" +
+                    "На доске уже есть пациенты — их паспортные данные будут заменены данными витрины. " +
+                    "Флаги (сыпь, риск ВБИ, «от главного») сохранятся.");
+
+                if (!proceed) return;
+
+                Importing = true;
+                await InvokeAsync(StateHasChanged);
+            }
+
+            var result = await SamsonMartImporter.ImportWardPatientsAsync(DepartmentId, Department.Name);
+
+            if (!result.Success)
+            {
+                ImportError = result.Message;
+                return;
+            }
+
+            ImportMessage = result.Message;
+            LoadCards();
+        }
+        catch (Exception ex)
+        {
+            ImportError = "Не удалось загрузить пациентов из «Самсона»: " + ex.Message;
+        }
+        finally
+        {
+            Importing = false;
+        }
     }
 
     public async ValueTask DisposeAsync()

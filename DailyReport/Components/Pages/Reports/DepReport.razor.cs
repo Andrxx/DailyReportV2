@@ -5,7 +5,7 @@ using DailyReport.Models.Reports;
 using DailyReport.Services.Personnel;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Reporting;
-using DailyReport.Services.Samson;
+using DailyReport.Services.Samson.Mart;
 using DailyReport.Services.Security;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
@@ -29,7 +29,7 @@ namespace DailyReport.Components.Pages.Reports
         [Inject] private ApplicationContext Context { get; set; } = null!;
         [Inject] private NavigationManager Navigation { get; set; } = null!;
         [Inject] private IJSRuntime JsRuntime { get; set; } = null!;
-        [Inject] private SamsonImportService SamsonImporter { get; set; } = null!;
+        [Inject] private SamsonMartImportService SamsonImporter { get; set; } = null!;
 
         [Parameter] public int DepartmentId { get; set; }
 
@@ -362,20 +362,21 @@ namespace DailyReport.Components.Pages.Reports
 
         /// <summary>Подсказка на кнопке — объясняет неактивное состояние.</summary>
         public string ImportButtonHint => IsPastDay
-            ? "Импорт из МИС доступен только за текущие отчётные сутки."
+            ? "Загрузка из «Самсона» доступна только за текущие отчётные сутки."
             : Importing
-                ? "Идёт загрузка сводки из МИС…"
-                : "Запросить сводку отделения из МИС «Самсон».";
+                ? "Идёт загрузка сводки из «Самсона»…"
+                : "Запросить сводку отделения из «Самсона» (витрина текущего среза).";
 
         /// <summary>
-        /// Загрузка сводки отделения из МИС и сохранение её в нашу БД.
+        /// Загрузка сводки отделения из витрины «Самсона» и сохранение её в нашу БД.
         ///
-        /// Сейчас доступно только за текущие отчётные сутки: коннектор пока не умеет
-        /// отдавать произвольную дату. Сервис-загрузчик при этом сразу принимает дату,
-        /// поэтому включение прошлых суток сведётся к снятию условия в разметке.
+        /// Сейчас доступно только за текущие отчётные сутки: витрина хранит ТОЛЬКО
+        /// текущий срез и истории в ней нет. Сервис-загрузчик при этом сразу принимает
+        /// дату, поэтому включение прошлых суток сведётся к снятию условия в разметке
+        /// (появится, если витрину научат хранить историю).
         ///
         /// Подтверждение запрашивается по той же логике, что у «Загрузить предыдущую сводку»:
-        /// если сводка за эти сутки уже есть, значения из МИС её заменят.
+        /// если сводка за эти сутки уже есть, значения из «Самсона» её заменят.
         /// </summary>
         private async Task ImportFromMis()
         {
@@ -399,8 +400,8 @@ namespace DailyReport.Components.Pages.Reports
                     await InvokeAsync(StateHasChanged);
 
                     var proceed = await JsRuntime.InvokeAsync<bool>("confirm",
-                        "Загрузить данные из МИС?\n" +
-                        "Сводка за эти сутки уже заполнена — значения, которые приходят из МИС, будут заменены.");
+                        "Загрузить данные из «Самсона»?\n" +
+                        "Сводка за эти сутки уже заполнена — значения, которые приходят из «Самсона», будут заменены.");
 
                     if (!proceed) return;
 
@@ -408,7 +409,7 @@ namespace DailyReport.Components.Pages.Reports
                     await InvokeAsync(StateHasChanged);
                 }
 
-                var result = await SamsonImporter.ImportAsync(DepartmentId, Department.Name, ReportDate);
+                var result = await SamsonImporter.ImportDepartmentAsync(DepartmentId, Department.Name, ReportDate);
 
                 if (!result.Success)
                 {
@@ -424,7 +425,7 @@ namespace DailyReport.Components.Pages.Reports
             }
             catch (Exception ex)
             {
-                ImportError = "Не удалось загрузить сводку из МИС: " + ex.Message;
+                ImportError = "Не удалось загрузить сводку из «Самсона»: " + ex.Message;
             }
             finally
             {

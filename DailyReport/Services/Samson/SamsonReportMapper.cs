@@ -51,11 +51,21 @@ namespace DailyReport.Services.Samson
         /// <param name="target">Строка нашей БД (отслеживаемая или новая).</param>
         /// <param name="expectedDepartmentName">Имя отделения из нашего справочника.</param>
         /// <param name="expectedDate">Отчётные сутки, за которые запрошена сводка.</param>
+        /// <param name="allowPartialMovement">
+        /// Разрешить НЕПОЛНЫЙ блок движения: отсутствующие значения (<c>null</c>) тогда
+        /// не считаются ошибкой и не пишутся в БД. Включается ТОЛЬКО источником,
+        /// который принципиально не может отдать все 14 значений: витрина движений
+        /// не всегда позволяет распознать статус строки, а «Состояло» берётся только
+        /// из нашей сводки прошлых суток. По умолчанию <c>false</c> — контракт МИС
+        /// остаётся строгим: там отсутствие любого значения движения по-прежнему
+        /// отказ импорта.
+        /// </param>
         public SamsonMappingResult Apply(
             SamsonDepartmentReport? report,
             DepReport target,
             string expectedDepartmentName,
-            DateOnly expectedDate)
+            DateOnly expectedDate,
+            bool allowPartialMovement = false)
         {
             ArgumentNullException.ThrowIfNull(target);
 
@@ -81,7 +91,7 @@ namespace DailyReport.Services.Samson
 
                 var setters = new List<Action<DepReport>>();
 
-                var movementValues = ReadMovement(movement, warnings);
+                var movementValues = ReadMovement(movement, warnings, allowPartialMovement);
                 setters.Add(targetReport => ApplyMovement(targetReport, movementValues));
 
                 AddDiagnosesSetters(report.Diagnoses, warnings, setters);
@@ -217,39 +227,56 @@ namespace DailyReport.Services.Samson
         // Движение
         // ------------------------------------------------------------------
 
-        private static MovementValues ReadMovement(SamsonMovement movement, List<string> warnings)
+        /// <summary>
+        /// Читает блок движения. В строгом режиме все 14 значений обязательны
+        /// (контракт МИС); в режиме <paramref name="allowPartial"/> отсутствующие
+        /// остаются <c>null</c> — такие поля в БД не пишутся.
+        /// </summary>
+        private static MovementValues ReadMovement(
+            SamsonMovement movement,
+            List<string> warnings,
+            bool allowPartial)
         {
+            int? Read(int? value, string field)
+                => allowPartial ? Take(value, field) : Require(value, field);
+
             var values = new MovementValues
             {
-                AtStartAdults = Require(movement.AtStart?.Adults, "movement.atStart.adults"),
-                AtStartChildren = Require(movement.AtStart?.Children, "movement.atStart.children"),
-                AdmittedAdults = Require(movement.Admitted?.Adults, "movement.admitted.adults"),
-                AdmittedChildren = Require(movement.Admitted?.Children, "movement.admitted.children"),
-                TransferredInAdults = Require(movement.TransferredIn?.Adults, "movement.transferredIn.adults"),
-                TransferredInChildren = Require(movement.TransferredIn?.Children, "movement.transferredIn.children"),
-                TransferredOutAdults = Require(movement.TransferredOut?.Adults, "movement.transferredOut.adults"),
-                TransferredOutChildren = Require(movement.TransferredOut?.Children, "movement.transferredOut.children"),
-                DischargedAdults = Require(movement.Discharged?.Adults, "movement.discharged.adults"),
-                DischargedChildren = Require(movement.Discharged?.Children, "movement.discharged.children"),
-                DiedAdults = Require(movement.Died?.Adults, "movement.died.adults"),
-                DiedChildren = Require(movement.Died?.Children, "movement.died.children"),
-                AtEndAdults = Require(movement.AtEnd?.Adults, "movement.atEnd.adults"),
-                AtEndChildren = Require(movement.AtEnd?.Children, "movement.atEnd.children")
+                AtStartAdults = Read(movement.AtStart?.Adults, "movement.atStart.adults"),
+                AtStartChildren = Read(movement.AtStart?.Children, "movement.atStart.children"),
+                AdmittedAdults = Read(movement.Admitted?.Adults, "movement.admitted.adults"),
+                AdmittedChildren = Read(movement.Admitted?.Children, "movement.admitted.children"),
+                TransferredInAdults = Read(movement.TransferredIn?.Adults, "movement.transferredIn.adults"),
+                TransferredInChildren = Read(movement.TransferredIn?.Children, "movement.transferredIn.children"),
+                TransferredOutAdults = Read(movement.TransferredOut?.Adults, "movement.transferredOut.adults"),
+                TransferredOutChildren = Read(movement.TransferredOut?.Children, "movement.transferredOut.children"),
+                DischargedAdults = Read(movement.Discharged?.Adults, "movement.discharged.adults"),
+                DischargedChildren = Read(movement.Discharged?.Children, "movement.discharged.children"),
+                DiedAdults = Read(movement.Died?.Adults, "movement.died.adults"),
+                DiedChildren = Read(movement.Died?.Children, "movement.died.children"),
+                AtEndAdults = Read(movement.AtEnd?.Adults, "movement.atEnd.adults"),
+                AtEndChildren = Read(movement.AtEnd?.Children, "movement.atEnd.children")
             };
 
-            CheckMovementIdentity(
-                "взрослые",
-                values.AtEndAdults,
-                values.AtStartAdults + values.AdmittedAdults + values.TransferredInAdults
-                - values.TransferredOutAdults - values.DischargedAdults - values.DiedAdults,
-                warnings);
+            // Тождество проверяется только при ПОЛНОМ наборе: если часть движения
+            // неизвестна (источник не определил её однозначно), расчёт по нему
+            // бессмыслен и дал бы ложную аномалию.
+            if (values.HasFullSet)
+            {
+                CheckMovementIdentity(
+                    "взрослые",
+                    values.AtEndAdults!.Value,
+                    values.AtStartAdults!.Value + values.AdmittedAdults!.Value + values.TransferredInAdults!.Value
+                    - values.TransferredOutAdults!.Value - values.DischargedAdults!.Value - values.DiedAdults!.Value,
+                    warnings);
 
-            CheckMovementIdentity(
-                "дети",
-                values.AtEndChildren,
-                values.AtStartChildren + values.AdmittedChildren + values.TransferredInChildren
-                - values.TransferredOutChildren - values.DischargedChildren - values.DiedChildren,
-                warnings);
+                CheckMovementIdentity(
+                    "дети",
+                    values.AtEndChildren!.Value,
+                    values.AtStartChildren!.Value + values.AdmittedChildren!.Value + values.TransferredInChildren!.Value
+                    - values.TransferredOutChildren!.Value - values.DischargedChildren!.Value - values.DiedChildren!.Value,
+                    warnings);
+            }
 
             return values;
         }
@@ -272,20 +299,20 @@ namespace DailyReport.Services.Samson
 
         private static void ApplyMovement(DepReport target, MovementValues values)
         {
-            target.existed = values.AtStartAdults;
-            target.existedChildren = values.AtStartChildren;
-            target.income = values.AdmittedAdults;
-            target.incomeChildrens = values.AdmittedChildren;
-            target.movedInDep = values.TransferredInAdults;
-            target.movedInDepChildrens = values.TransferredInChildren;
-            target.movedOutDep = values.TransferredOutAdults;
-            target.movedOutDepChildrens = values.TransferredOutChildren;
-            target.outcome = values.DischargedAdults;
-            target.outcomeChildrens = values.DischargedChildren;
-            target.died = values.DiedAdults;
-            target.diedChildrens = values.DiedChildren;
-            target.present = values.AtEndAdults;
-            target.presentChildrens = values.AtEndChildren;
+            if (values.AtStartAdults is int atStartAdults) target.existed = atStartAdults;
+            if (values.AtStartChildren is int atStartChildren) target.existedChildren = atStartChildren;
+            if (values.AdmittedAdults is int admittedAdults) target.income = admittedAdults;
+            if (values.AdmittedChildren is int admittedChildren) target.incomeChildrens = admittedChildren;
+            if (values.TransferredInAdults is int transferredInAdults) target.movedInDep = transferredInAdults;
+            if (values.TransferredInChildren is int transferredInChildren) target.movedInDepChildrens = transferredInChildren;
+            if (values.TransferredOutAdults is int transferredOutAdults) target.movedOutDep = transferredOutAdults;
+            if (values.TransferredOutChildren is int transferredOutChildren) target.movedOutDepChildrens = transferredOutChildren;
+            if (values.DischargedAdults is int dischargedAdults) target.outcome = dischargedAdults;
+            if (values.DischargedChildren is int dischargedChildren) target.outcomeChildrens = dischargedChildren;
+            if (values.DiedAdults is int diedAdults) target.died = diedAdults;
+            if (values.DiedChildren is int diedChildren) target.diedChildrens = diedChildren;
+            if (values.AtEndAdults is int atEndAdults) target.present = atEndAdults;
+            if (values.AtEndChildren is int atEndChildren) target.presentChildrens = atEndChildren;
         }
 
         // ------------------------------------------------------------------
@@ -629,20 +656,30 @@ namespace DailyReport.Services.Samson
         /// <summary>Проверенные значения движения — для записи и контроля тождества.</summary>
         private sealed class MovementValues
         {
-            public int AtStartAdults { get; init; }
-            public int AtStartChildren { get; init; }
-            public int AdmittedAdults { get; init; }
-            public int AdmittedChildren { get; init; }
-            public int TransferredInAdults { get; init; }
-            public int TransferredInChildren { get; init; }
-            public int TransferredOutAdults { get; init; }
-            public int TransferredOutChildren { get; init; }
-            public int DischargedAdults { get; init; }
-            public int DischargedChildren { get; init; }
-            public int DiedAdults { get; init; }
-            public int DiedChildren { get; init; }
-            public int AtEndAdults { get; init; }
-            public int AtEndChildren { get; init; }
+            public int? AtStartAdults { get; init; }
+            public int? AtStartChildren { get; init; }
+            public int? AdmittedAdults { get; init; }
+            public int? AdmittedChildren { get; init; }
+            public int? TransferredInAdults { get; init; }
+            public int? TransferredInChildren { get; init; }
+            public int? TransferredOutAdults { get; init; }
+            public int? TransferredOutChildren { get; init; }
+            public int? DischargedAdults { get; init; }
+            public int? DischargedChildren { get; init; }
+            public int? DiedAdults { get; init; }
+            public int? DiedChildren { get; init; }
+            public int? AtEndAdults { get; init; }
+            public int? AtEndChildren { get; init; }
+
+            /// <summary>Все 14 значений на месте — только тогда тождество движения имеет смысл.</summary>
+            public bool HasFullSet =>
+                AtStartAdults is not null && AtStartChildren is not null &&
+                AdmittedAdults is not null && AdmittedChildren is not null &&
+                TransferredInAdults is not null && TransferredInChildren is not null &&
+                TransferredOutAdults is not null && TransferredOutChildren is not null &&
+                DischargedAdults is not null && DischargedChildren is not null &&
+                DiedAdults is not null && DiedChildren is not null &&
+                AtEndAdults is not null && AtEndChildren is not null;
         }
     }
 }

@@ -3,8 +3,9 @@ using Microsoft.Extensions.Options;
 namespace DailyReport.Services.Reporting
 {
     /// <summary>
-    /// Отчётные сутки пожарной сводки. Граница своя — 08:00 (правило первой версии),
-    /// она не совпадает с границей сводки отделений (07:00 из ReportingCalendar).
+    /// Отчётные сутки пожарной сводки. Граница своя — 06:00 (сутки больницы идут
+    /// с 06:00 до 06:00 следующего дня), она не совпадает с границей сводки
+    /// отделений (07:00 из ReportingCalendar).
     /// Часовой пояс берётся из ReportingCalendar, чтобы не дублировать логику поиска
     /// пояса и запасного варианта UTC+03:00.
     /// </summary>
@@ -18,12 +19,12 @@ namespace DailyReport.Services.Reporting
         public FireReportingCalendar(ReportingCalendar calendar, IOptions<FireReportingOptions> options)
         {
             _calendar = calendar;
-            _dayCutoff = ParseTime(options.Value.DayCutoff, new TimeOnly(8, 0));
+            _dayCutoff = ParseTime(options.Value.DayCutoff, new TimeOnly(6, 0));
         }
 
         /// <summary>
         /// Отчётные сутки пожарной сводки, к которым относится указанный момент.
-        /// До границы 08:00 относятся вчерашние сутки, начиная с неё — сегодняшние.
+        /// До границы 06:00 относятся вчерашние сутки, начиная с неё — сегодняшние.
         /// </summary>
         public DateOnly GetReportDay(DateTimeOffset instant)
         {

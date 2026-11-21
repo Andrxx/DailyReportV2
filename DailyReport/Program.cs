@@ -1,10 +1,12 @@
 using DailyReport.Components;
 using DailyReport.Models;
 using DailyReport.Models.Reports;
+using DailyReport.Services.Documents;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Personnel;
 using DailyReport.Services.Reporting;
 using DailyReport.Services.Samson;
+using DailyReport.Services.Samson.Mart;
 using DailyReport.Services.Security;
 using DailyReport.Services.Wards;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +31,9 @@ builder.Services.AddScoped<OutPatientService>();
 builder.Services.AddScoped<WardService>();
 builder.Services.AddScoped<PatientService>();
 
+// раздел «Документация»: печатные формы отделений (первый документ — порционник)
+builder.Services.AddScoped<MenuDocumentService>();
+
 // пароли и права доступа: секция "Security" конфигурации, переопределяется переменными окружения
 builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection("Security"));
 builder.Services.AddScoped<IAccessControl, PasswordAccessControl>();
@@ -37,7 +42,7 @@ builder.Services.AddScoped<IAccessControl, PasswordAccessControl>();
 builder.Services.Configure<ReportingOptions>(builder.Configuration.GetSection("Reporting"));
 builder.Services.AddSingleton<ReportingCalendar>();
 
-// отчётные сутки пожарной сводки: своя граница 08:00, секция "FireReporting"
+// отчётные сутки пожарной сводки: своя граница 06:00, секция "FireReporting"
 builder.Services.Configure<FireReportingOptions>(builder.Configuration.GetSection("FireReporting"));
 builder.Services.AddSingleton<FireReportingCalendar>();
 
@@ -49,6 +54,18 @@ builder.Services.AddScoped<ISamsonConnector, MockSamsonConnector>();
 // разбор контрактного ответа МИС: проверки, раскладка МКБ по строкам, null-семантика
 builder.Services.AddScoped<SamsonReportMapper>();
 builder.Services.AddScoped<SamsonImportService>();
+
+// витрина «Самсона» (транспорт 14.11.2026): читаем PostgreSQL-витрину вместо HTTP-АПИ.
+// Сейчас — два мока, склеенных в один срез: полный срез на отделения 1–3
+// (MockSamsonMartReader) и реальная таблица active movement на отделения 4–6
+// (MockActiveMovementMartReader). На сервере регистрация ISamsonMartReader
+// сменится на реализацию на Npgsql (ADO.NET, без второго DbContext).
+// SamsonImportService + MockSamsonConnector выше остаются как отложенный АПИ-шов.
+builder.Services.AddScoped<MockSamsonMartReader>();
+builder.Services.AddScoped<MockActiveMovementMartReader>();
+builder.Services.AddScoped<ISamsonMartReader, CompositeSamsonMartReader>();
+builder.Services.AddScoped<SamsonMartAggregator>();
+builder.Services.AddScoped<SamsonMartImportService>();
 
 builder.Services.AddOpenApi();
 

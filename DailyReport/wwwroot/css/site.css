@@ -2473,3 +2473,351 @@ html.dark {
         line-height: 0.875rem;
     }
 }
+
+/* ================= Документация: печатные формы отделений =================
+   Первый документ — порционник. Каждый бланк открывается отдельной страницей:
+   на печать уходит только карточка документа, шапка приложения и системные
+   кнопки скрываются общими правилами (@media print, класс report-no-print). */
+
+.doc-layout {
+    width: 90%;
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 1.5rem 1rem 3rem;
+}
+
+.doc-back {
+    margin: 0 0 0.75rem;
+    font-size: 0.875rem;
+}
+
+.doc-card {
+    background: var(--color-neutral-layer-2, #FFFFFF);
+    border: 1px solid var(--color-stroke, #E0E0E0);
+    border-radius: var(--radius-card, 8px);
+    box-shadow: 0 0 2px rgb(0 0 0 / .12), 0 2px 4px rgb(0 0 0 / .14);
+    overflow: hidden;
+}
+
+.doc-head {
+    padding: 1.25rem 1.5rem 0.75rem;
+    border-bottom: 1px solid var(--color-stroke, #E0E0E0);
+}
+
+.doc-eyebrow {
+    margin: 0;
+    color: var(--color-foreground-3, #797979);
+    font-size: 0.6875rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.doc-title {
+    margin: 0.25rem 0 0;
+    color: var(--color-foreground-1, #1A1A1A);
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.doc-department {
+    margin: 0.25rem 0 0;
+    color: var(--color-foreground-1, #1A1A1A);
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+.doc-date {
+    margin: 0.125rem 0 0;
+    color: var(--color-foreground-3, #797979);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.doc-lead {
+    margin: 0;
+    padding: 1rem 1.5rem;
+    color: var(--color-foreground-3, #5C5C5C);
+    font-size: 0.875rem;
+}
+
+.doc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    table-layout: fixed;
+}
+
+.doc-col-name {
+    width: 32%;
+}
+
+.doc-col-age {
+    width: 10%;
+}
+
+.doc-col-diagnosis {
+    width: 42%;
+}
+
+.doc-col-diet {
+    width: 16%;
+}
+
+.doc-table thead th {
+    padding: 0.4rem 0.75rem;
+    border-bottom: 1px solid var(--color-stroke, #E0E0E0);
+    color: var(--color-foreground-3, #797979);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+.doc-ward td {
+    padding: 0.35rem 0.75rem;
+    background: var(--color-neutral-layer-1, #FAFAFA);
+    border-top: 1px solid var(--color-stroke, #E0E0E0);
+    color: var(--color-foreground-1, #1A1A1A);
+    font-weight: 600;
+}
+
+.doc-ward-count {
+    margin-left: 0.5rem;
+    color: var(--color-foreground-3, #797979);
+    font-weight: 400;
+}
+
+.doc-row td {
+    padding: 0.3rem 0.75rem;
+    border-top: 1px solid var(--color-stroke, #E0E0E0);
+    color: var(--color-foreground-1, #1A1A1A);
+    vertical-align: middle;
+}
+
+.doc-name {
+    overflow-wrap: anywhere;
+}
+
+.doc-age,
+.doc-diagnosis {
+    color: var(--color-foreground-2, #424242);
+}
+
+.doc-diet-cell .fluent-input {
+    max-width: 10rem;
+}
+
+.doc-sign {
+    padding: 1rem 1.5rem 1.25rem;
+    border-top: 1px solid var(--color-stroke, #E0E0E0);
+}
+
+.doc-label {
+    display: block;
+    margin-bottom: 0.25rem;
+    color: var(--color-foreground-3, #797979);
+    font-size: 0.6875rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.doc-nurse {
+    max-width: 24rem;
+}
+
+.doc-signature {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+}
+
+.doc-signature-caption {
+    color: var(--color-foreground-3, #797979);
+    font-size: 0.6875rem;
+}
+
+.doc-signature-line {
+    flex: 0 0 18rem;
+    border-bottom: 1px solid var(--color-foreground-3, #797979);
+}
+
+.doc-foot {
+    display: flex;
+    gap: 0.5rem;
+    padding: 1rem 1.5rem;
+    border-top: 1px solid var(--color-stroke, #E0E0E0);
+    background: var(--color-neutral-layer-2, #FFFFFF);
+}
+
+.doc-foot .fluent-btn-accent,
+.doc-foot .fluent-btn-standard {
+    padding: 0.4375rem 1.25rem;
+    font-size: 0.9375rem;
+}
+
+.doc-error,
+.doc-success {
+    margin: 0 1.5rem 1rem;
+    font-size: 0.875rem;
+}
+
+.doc-error {
+    color: #B02A37;
+}
+
+.doc-success {
+    color: #107C10;
+}
+
+/* Блок, который существует только на бумаге: на экране выбора нет. */
+.doc-print-only {
+    display: none;
+}
+
+/* ---- Список отделений и карточки документов ---- */
+
+.doc-department-list {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 1rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.doc-empty {
+    max-width: 44rem;
+    margin: 1rem auto 0;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--color-stroke, #E0E0E0);
+    border-radius: var(--radius-card, 8px);
+    background: var(--color-neutral-layer-2, #FFFFFF);
+    color: var(--color-foreground-3, #5C5C5C);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+.doc-cards {
+    display: grid;
+    gap: 0.75rem;
+    margin: 1rem 0 0;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}
+
+.doc-card-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--color-stroke, #E0E0E0);
+    border-radius: var(--radius-card, 8px);
+    background: var(--color-neutral-layer-2, #FFFFFF);
+    box-shadow: 0 0 2px rgb(0 0 0 / .12), 0 2px 4px rgb(0 0 0 / .14);
+    color: var(--color-foreground-1, #1A1A1A);
+    text-decoration: none;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.doc-card-link:hover {
+    border-color: var(--color-accent, #0F6CBD);
+    background: var(--color-fill-hover, #E5E5E5);
+}
+
+.doc-card-title {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.doc-card-text {
+    color: var(--color-foreground-3, #5C5C5C);
+    font-size: 0.8125rem;
+}
+
+/* Порционник на бумаге: только содержимое документа, строго чёрным. */
+@media print {
+    .doc-layout {
+        width: auto;
+        max-width: none;
+        padding: 0;
+    }
+
+    .doc-card {
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        overflow: visible;
+    }
+
+    .doc-head {
+        padding: 0 0 2mm;
+        border-bottom: 1px solid #000000;
+    }
+
+    .doc-title {
+        font-size: 1.125rem;
+    }
+
+    .doc-department {
+        font-size: 0.9375rem;
+    }
+
+    .doc-date {
+        font-size: 0.75rem;
+    }
+
+    .doc-screen-only {
+        display: none !important;
+    }
+
+    .doc-print-only {
+        display: inline;
+    }
+
+    .doc-nurse-print {
+        display: block;
+        margin-top: 0.25rem;
+        font-size: 0.8125rem;
+    }
+
+    .doc-table {
+        font-size: 0.75rem;
+    }
+
+    .doc-table thead th {
+        border-bottom: 1px solid #000000;
+        color: #000000;
+    }
+
+    .doc-ward td,
+    .doc-row td,
+    .doc-age,
+    .doc-diagnosis {
+        background: transparent;
+        border-top: 1px solid #000000;
+        color: #000000;
+    }
+
+    .doc-ward-count {
+        color: #000000;
+    }
+
+    .doc-sign {
+        padding: 3mm 0 0;
+        border-top: 1px solid #000000;
+    }
+
+    .doc-signature {
+        margin-top: 4mm;
+    }
+
+    .doc-signature-caption {
+        font-size: 0.625rem;
+    }
+
+    .doc-signature-line {
+        border-bottom: 1px solid #000000;
+    }
+}

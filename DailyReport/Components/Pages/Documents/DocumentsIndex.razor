@@ -1,0 +1,40 @@
+@page "/documents"
+@using DailyReport.Models
+@using DailyReport.Services.Documents
+@using DailyReport.Services.Wards
+@inject WardService WardService
+
+<PageTitle>Документация</PageTitle>
+
+<div class="max-w-[90rem] px-4 py-6">
+    <h1 class="page-title text-center">Документация</h1>
+    <p class="doc-lead">Печатные формы отделений. Выберите отделение.</p>
+
+    @if (Departments.Count == 0)
+    {
+        <div class="doc-empty">
+            Отделений с палатами нет. Палаты настраиваются в
+            <a href="/wards" class="fluent-link">администрировании палат</a>.
+        </div>
+    }
+    else
+    {
+        <ul class="doc-department-list">
+            @foreach (var department in Departments)
+            {
+                <li>
+                    <a href="@DocumentRoutes.Department(department.Id)" class="fluent-link">@department.Name</a>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    public List<Department> Departments { get; private set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Departments = await Task.Run(() => WardService.GetWardDepartments());
+    }
+}

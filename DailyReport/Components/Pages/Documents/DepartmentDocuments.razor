@@ -1,0 +1,60 @@
+@page "/documents/{DepartmentId:int}"
+@using DailyReport.Models
+@using DailyReport.Services.Documents
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationContext Context
+
+<PageTitle>Документация</PageTitle>
+
+<div class="max-w-[90rem] px-4 py-6">
+    <p class="mb-2 text-sm"><a href="@DocumentRoutes.Index" class="fluent-link">&larr; Документация</a></p>
+
+    @if (Department is null)
+    {
+        <h1 class="page-title">Отделение не найдено</h1>
+        <div class="doc-empty">Отделения с идентификатором @DepartmentId нет.</div>
+    }
+    else
+    {
+        <h1 class="page-title">@Department.Name</h1>
+
+        @if (!ShowsDocuments)
+        {
+            <div class="doc-empty">
+                Отделение не участвует в размещении по палатам, документов у него нет.
+                Флаг «Палаты» включается на <a href="/admin/departments" class="fluent-link">странице отделений</a>.
+            </div>
+        }
+        else
+        {
+            <p class="doc-lead">Документы отделения на текущие отчётные сутки.</p>
+
+            <div class="doc-cards">
+                @foreach (var kind in DocumentCatalog.All)
+                {
+                    <a class="doc-card-link" href="@DocumentRoutes.Document(DepartmentId, kind.Key)">
+                        <span class="doc-card-title">@kind.Title</span>
+                        <span class="doc-card-text">@kind.Description</span>
+                    </a>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int DepartmentId { get; set; }
+
+    public Department? Department { get; private set; }
+
+    private bool ShowsDocuments => Department?.Settings?.ShowOnWards == true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Department = await Task.Run(() =>
+            Context.Departments
+                .AsNoTracking()
+                .Include(d => d.Settings)
+                .FirstOrDefault(d => d.Id == DepartmentId));
+    }
+}

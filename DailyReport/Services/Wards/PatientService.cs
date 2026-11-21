@@ -133,6 +133,40 @@ namespace DailyReport.Services.Wards
             return true;
         }
 
+        /// <summary>
+        /// Назначение стола (диеты) пациенту. Отдельный метод специально: форма палат о столе
+        /// не знает и передаёт в <see cref="Update"/> объект без него, поэтому <c>Diet</c>
+        /// в <see cref="Update"/> НЕ пишется (иначе сохранение формы затирало бы стол).
+        /// <c>null</c> — стол не назначен; допустимый диапазон 1–15 проверяет документ,
+        /// здесь отклоняются только отрицательные значения.
+        /// </summary>
+        public bool SetDiet(int patientId, int? diet, out string error)
+        {
+            error = string.Empty;
+
+            if (diet is <= 0)
+            {
+                error = "Стол должен быть положительным числом.";
+                return false;
+            }
+
+            var stored = _context.Patients.FirstOrDefault(p => p.Id == patientId);
+            if (stored is null)
+            {
+                error = "Пациент не найден.";
+                return false;
+            }
+
+            if (stored.Diet == diet)
+            {
+                return true;
+            }
+
+            stored.Diet = diet;
+            _context.SaveChanges();
+            return true;
+        }
+
         /// <summary>Удаление пациента (подтверждение — на стороне UI, как в V1).</summary>
         public bool Delete(int id, out string error)
         {

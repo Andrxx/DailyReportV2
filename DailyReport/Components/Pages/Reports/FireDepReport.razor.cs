@@ -4,6 +4,7 @@ using DailyReport.Models.Reports;
 using DailyReport.Services.Personnel;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Reporting;
+using DailyReport.Services.Samson.Mart;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using FireReportEntity = DailyReport.Models.Reports.FireReport;
@@ -12,7 +13,7 @@ namespace DailyReport.Components.Pages.Reports
 {
     /// <summary>
     /// Форма пожарной сводки подразделения (разрез 2). Сутки у пожарной сводки свои
-    /// (граница 08:00), прошлые даты не открываются — форма показывает только
+    /// (граница 06:00), прошлые даты не открываются — форма показывает только
     /// текущие отчётные сутки.
     /// Долгохранимым подразделениям (охрана, общежитие) в форме показывается последняя
     /// сохранённая строка: значение задаётся один раз и берётся в сводке до его изменения.
@@ -25,6 +26,7 @@ namespace DailyReport.Components.Pages.Reports
         [Inject] private FireReportingCalendar FireCalendar { get; set; } = null!;
         [Inject] private ApplicationContext Context { get; set; } = null!;
         [Inject] private IJSRuntime JsRuntime { get; set; } = null!;
+        [Inject] private SamsonMartImportService SamsonImporter { get; set; } = null!;
 
         [Parameter] public int DepartmentId { get; set; }
 
@@ -58,6 +60,23 @@ namespace DailyReport.Components.Pages.Reports
 
         /// <summary>Отклик на успешное сохранение: полоса по кнопке, как в сводке отделения.</summary>
         private bool SaveSweep { get; set; }
+
+        // --- загрузка численности из витрины «Самсона» (разрез 2) ---
+
+        /// <summary>Идёт загрузка: кнопка неактивна, повторное нажатие не проходит.</summary>
+        private bool Importing { get; set; }
+
+        /// <summary>Сообщение об успешной загрузке.</summary>
+        private string? ImportMessage { get; set; }
+
+        /// <summary>Причина отказа загрузки.</summary>
+        private string? ImportError { get; set; }
+
+        /// <summary>Подсказка на кнопке загрузки.</summary>
+        public string ImportButtonHint => Importing
+            ? "Идёт загрузка численности из «Самсона»…"
+            : "Запросить численность людей (взрослые, дети, уход, нетранспортабельные) " +
+              "из витрины «Самсона». Персонал остаётся ручным вводом.";
 
         protected override void OnInitialized()
         {
@@ -175,6 +194,73 @@ namespace DailyReport.Components.Pages.Reports
         private async Task Print()
         {
             await JsRuntime.InvokeVoidAsync("window.print");
+        }
+
+        /// <summary>
+        /// Загрузка численности людей подразделения из витрины «Самсона» и запись её
+        /// в нашу БД (та же логика, что у кнопки на итоговой пожарной сводке).
+        ///
+        /// Из витрины приходят только взрослые, дети, лица по уходу и нетранспортабельные.
+        /// Врачи, м/с, санитары и тех.персонал остаются ручным вводом и не затираются.
+        /// «Время сводки» после загрузки = время фиксации данных в витрине, а не момент нажатия.
+        ///
+        /// Подтверждение — только если строка за ТЕКУЩИЕ сутки уже есть: у долгохранимых
+        /// подразделений (охрана, общежитие) в форме показывается запись прошлых дней,
+        /// её замена ничего за текущие сутки не теряет.
+        /// </summary>
+        private async Task ImportFromSamson()
+        {
+            if (Importing || Department is null) return;
+
+            ImportError = null;
+            ImportMessage = null;
+            Importing = true;
+            await InvokeAsync(StateHasChanged);
+
+            try
+            {
+                var existing = await Task.Run(() => FireReportService.GetByNumber(DepartmentId, ReportDate));
+
+                if (existing is not null)
+                {
+                    // Пока спрашиваем — кнопка снова активна, иначе диалог выглядит
+                    // как зависшая страница. После ответа возвращаем признак загрузки.
+                    Importing = false;
+                    await InvokeAsync(StateHasChanged);
+
+                    var proceed = await JsRuntime.InvokeAsync<bool>("confirm",
+                        "Загрузить численность из «Самсона»?\n" +
+                        "Сводка подразделения за эти сутки уже заполнена — взрослые, дети, уход и " +
+                        "нетранспортабельные будут заменены данными витрины. Персонал останется как есть.");
+
+                    if (!proceed) return;
+
+                    Importing = true;
+                    await InvokeAsync(StateHasChanged);
+                }
+
+                var result = await SamsonImporter.ImportFireDepartmentAsync(DepartmentId, Department.Name);
+
+                if (!result.Success)
+                {
+                    ImportError = result.Message;
+                    return;
+                }
+
+                ImportMessage = result.Message;
+
+                // Перечитываем строку: форма показывает сохранённое, включая «Время сводки».
+                LoadReport();
+            }
+            catch (Exception ex)
+            {
+                ImportError = "Не удалось загрузить численность из «Самсона»: " + ex.Message;
+            }
+            finally
+            {
+                Importing = false;
+                await InvokeAsync(StateHasChanged);
+            }
         }
     }
 }

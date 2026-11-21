@@ -107,10 +107,7 @@
                         <td class="report-cell-num"><input type="number" min="0" class="report-input" @bind="Report.Sanitarians" @bind:event="oninput" /></td>
                     </tr>
                     <tr class="report-row">
-                        <td class="report-cell-label">
-                            Персонал
-                            <span class="report-hint block report-no-print">Охрана и тех.персонал, проживающие в общежитии: общее число своих людей.</span>
-                        </td>
+                        <td class="report-cell-label">Технический персонал</td>
                         <td class="report-cell-num"><input type="number" min="0" class="report-input" @bind="Report.Personel" @bind:event="oninput" /></td>
                     </tr>
                 </tbody>
@@ -118,15 +115,30 @@
 
             <div class="report-foot report-no-print">
                 <button type="button" class="fluent-btn-accent @(SaveSweep ? "save-sweep" : null)" @onclick="Save">Сохранить</button>
+                @* Численность людей (взрослые, дети, уход, нетранспортабельные) берётся из
+                   витрины «Самсона». Персонал в витрине не запрашивается и остаётся ручным. *@
+                <button type="button" class="fluent-btn-standard report-import-btn"
+                        disabled="@Importing"
+                        title="@ImportButtonHint"
+                        @onclick="ImportFromSamson">Загрузить из Самсона</button>
                 <button type="button" class="fluent-btn-standard" @onclick="Print">Печать</button>
             </div>
+
+            @if (!string.IsNullOrEmpty(ImportMessage))
+            {
+                <p class="report-hint report-import-message report-no-print">@ImportMessage</p>
+            }
+            @if (!string.IsNullOrEmpty(ImportError))
+            {
+                <p class="report-unlock-error report-import-error report-no-print">@ImportError</p>
+            }
 
             @* Дежурные медсёстры отделения: назначаются на текущие сутки пожарной сводки.
                ФИО выбирается из справочника, телефон подставляется из него же. *@
             <section class="duty-shift nurse-shift @(Nurses.Count == 0 ? "nurse-empty" : null)">
                 <h2 class="duty-title">Дежурные медицинские сёстры</h2>
                 <p class="report-hint duty-hint report-no-print">
-                    Сутки пожарной сводки начинаются в 08:00. Телефон подставляется из справочника персонала.
+                    Сутки пожарной сводки начинаются в 06:00. Телефон подставляется из справочника персонала.
                 </p>
 
                 @if (!string.IsNullOrEmpty(NurseError))
