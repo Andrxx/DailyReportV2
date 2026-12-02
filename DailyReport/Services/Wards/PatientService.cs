@@ -83,8 +83,9 @@ namespace DailyReport.Services.Wards
         }
 
         /// <summary>
-        /// Правка пациента. <c>Age</c>/<c>AgeMonts</c>/<c>IsDisodered</c> сохраняются
-        /// исходными — в форме они не редактируются.
+        /// Правка пациента. <c>Age</c>/<c>AgeMonts</c>/<c>IsDisodered</c>/<c>Diet</c>/
+        /// <c>CanLeave</c>/<c>CanVisit</c> сохраняются исходными — форма палат их не
+        /// редактирует (стол и разрешения меняются отдельными методами).
         /// </summary>
         public bool Update(Patient patient, out string error)
         {
@@ -164,6 +165,46 @@ namespace DailyReport.Services.Wards
 
             stored.Diet = diet;
             _context.SaveChanges();
+            return true;
+        }
+
+        /// <summary>
+        /// Разрешения пациента: выход из отделения и посещение. Отдельный метод по той же
+        /// причине, что и <see cref="SetDiet"/>: форма палат об этих полях не знает и
+        /// передаёт в <see cref="Update"/> объект с их значениями по умолчанию, поэтому
+        /// <see cref="Update"/> их НЕ пишет (иначе сохранение формы сбрасывало бы запрет).
+        /// <c>null</c> — поле не менять.
+        /// </summary>
+        public bool SetAccess(int patientId, bool? canLeave, bool? canVisit, out string error)
+        {
+            error = string.Empty;
+
+            var stored = _context.Patients.FirstOrDefault(p => p.Id == patientId);
+            if (stored is null)
+            {
+                error = "Пациент не найден.";
+                return false;
+            }
+
+            var changed = false;
+
+            if (canLeave is bool leave && stored.CanLeave != leave)
+            {
+                stored.CanLeave = leave;
+                changed = true;
+            }
+
+            if (canVisit is bool visit && stored.CanVisit != visit)
+            {
+                stored.CanVisit = visit;
+                changed = true;
+            }
+
+            if (changed)
+            {
+                _context.SaveChanges();
+            }
+
             return true;
         }
 

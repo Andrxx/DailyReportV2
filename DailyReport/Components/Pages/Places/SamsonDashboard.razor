@@ -25,6 +25,8 @@
             <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--overflow"></span>переполнена</span>
             <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--closed"></span>закрыта</span>
         </div>
+
+        <MartRefreshBar OnRefreshed="ReloadBoard" Compact="true" />
     </header>
 
     @if (Board.Departments.Count == 0)
@@ -39,6 +41,7 @@
                 <section class="samson-dash-dep">
                     <div class="samson-dash-dep-head">
                         <a class="samson-dash-dep-name" href="@WardRoutes.SamsonDepartment(department.Id)">@department.Name</a>
+                        <MartDepartmentTime DepartmentId="department.Id" />
                         <div class="samson-dash-dep-stats">
                             <span class="samson-dash-dep-free">свободно @department.Free</span>
                             <span class="samson-dash-dep-count">занято @department.Occupied</span>

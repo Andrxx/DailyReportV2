@@ -1,10 +1,13 @@
 @page "/samson/places"
 @using DailyReport.Models
 @using DailyReport.Services.Places
+@using DailyReport.Components.Shared
 
 <PageTitle>Места(Самсон)</PageTitle>
 
 <h1 class="page-title text-center">Места(Самсон)</h1>
+
+<MartRefreshBar Compact="true" />
 
 @if (Departments.Count == 0)
 {
@@ -17,7 +20,10 @@ else
     <div class="samson-index">
         @foreach (var dep in Departments)
         {
-            <a href="@WardRoutes.SamsonDepartment(dep.Id)" class="fluent-link">@dep.Name</a>
+            <div class="samson-index-item">
+                <a href="@WardRoutes.SamsonDepartment(dep.Id)" class="fluent-link">@dep.Name</a>
+                <MartDepartmentTime DepartmentId="dep.Id" />
+            </div>
         }
         <a href="@WardRoutes.SamsonDashboard" class="fluent-link">Вся больница</a>
     </div>

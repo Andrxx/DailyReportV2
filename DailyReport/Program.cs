@@ -7,6 +7,7 @@ using DailyReport.Services.Personnel;
 using DailyReport.Services.Reporting;
 using DailyReport.Services.Samson;
 using DailyReport.Services.Samson.Mart;
+using DailyReport.Services.Samson.Refresh;
 using DailyReport.Services.Security;
 using DailyReport.Services.Wards;
 using Microsoft.EntityFrameworkCore;
@@ -56,8 +57,8 @@ builder.Services.AddScoped<SamsonReportMapper>();
 builder.Services.AddScoped<SamsonImportService>();
 
 // витрина «Самсона» (транспорт 14.11.2026): читаем PostgreSQL-витрину вместо HTTP-АПИ.
-// Сейчас — два мока, склеенных в один срез: полный срез на отделения 1–3
-// (MockSamsonMartReader) и реальная таблица active movement на отделения 4–6
+// Сейчас — два мока, склеенных в один срез: полный срез на отделения 1–4
+// (MockSamsonMartReader) и реальная таблица active movement на отделения 5–8
 // (MockActiveMovementMartReader). На сервере регистрация ISamsonMartReader
 // сменится на реализацию на Npgsql (ADO.NET, без второго DbContext).
 // SamsonImportService + MockSamsonConnector выше остаются как отложенный АПИ-шов.
@@ -66,6 +67,15 @@ builder.Services.AddScoped<MockActiveMovementMartReader>();
 builder.Services.AddScoped<ISamsonMartReader, CompositeSamsonMartReader>();
 builder.Services.AddScoped<SamsonMartAggregator>();
 builder.Services.AddScoped<SamsonMartImportService>();
+
+// обновление витрины по запросу: глобальный gate (один на процесс) не даёт
+// обращаться к витрине чаще одного раза в CooldownSeconds. Секция "MartRefresh",
+// переопределяется переменными окружения MartRefresh__CooldownSeconds и т.д.
+builder.Services.Configure<MartRefreshOptions>(builder.Configuration.GetSection("MartRefresh"));
+builder.Services.AddSingleton<IMartRefreshCoordinator, MartRefreshCoordinator>();
+builder.Services.AddScoped<IMartEtlTrigger, MiasTimerEtlTrigger>();
+builder.Services.AddScoped<IMartEtlTrigger, SummaryEtlTrigger>();
+builder.Services.AddScoped<IMartRefreshService, MartRefreshService>();
 
 builder.Services.AddOpenApi();
 

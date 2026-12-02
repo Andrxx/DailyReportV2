@@ -13,6 +13,32 @@ namespace DailyReport.Services.Samson.Mart
         public int SchemaVersion { get; init; } = 1;
 
         public IReadOnlyList<SamsonMartRow> Rows { get; init; } = Array.Empty<SamsonMartRow>();
+
+        /// <summary>
+        /// Источник НЕ содержит закрытых движений (выбывших, переведённых, умерших) — это
+        /// срез «кто лежит сейчас» (реальная витрина <c>fact_active_movement</c>). В таком
+        /// срезе «Выбыло», «Умерло» и «Переведено в» НЕИЗВЕСТНЫ, а не нулевые: агрегатор
+        /// обязан вернуть по ним <c>null</c>, иначе первое же обновление затрёт ручной ввод.
+        /// </summary>
+        public bool ClosedMovementsMissing { get; init; }
+
+        /// <summary>
+        /// Отделения, по которым закрытых движений нет — уточнение к <see cref="ClosedMovementsMissing"/>
+        /// для СКЛЕЕННОГО среза: полная витрина отдаёт выбывших/умерших, а срез
+        /// «кто лежит сейчас» — нет. Флаг на весь срез здесь поставить нельзя:
+        /// иначе у отделений с полными данными выбывшие тоже стали бы «неизвестны».
+        /// </summary>
+        public IReadOnlySet<int> DepartmentsWithoutClosedMovements { get; init; }
+            = new HashSet<int>();
+
+        /// <summary>
+        /// Время фиксации данных ПО КАЖДОМУ отделению, ключ — идентификатор отделения
+        /// в «Самсоне». Нужно, когда в одном срезе склеены две витрины с разными
+        /// моментами обновления: страница показывает каждому отделению его собственное
+        /// время. Отсутствующее отделение — берётся <see cref="SnapshotAt"/>.
+        /// </summary>
+        public IReadOnlyDictionary<int, DateTimeOffset> DepartmentDataAsOf { get; init; }
+            = new Dictionary<int, DateTimeOffset>();
     }
 
     /// <summary>

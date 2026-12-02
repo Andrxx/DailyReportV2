@@ -1,0 +1,38 @@
+@using DailyReport.Services.Reporting
+@using DailyReport.Services.Samson.Refresh
+@using Microsoft.Extensions.Options
+@implements IDisposable
+
+@*
+    Единая полоса обновления витрины для всех страниц «Места(Самсон)».
+
+    Таймер ОДИН на процесс (singleton IMartRefreshCoordinator): сколько бы
+    пользователей и вкладок ни было открыто, к витрине уходит не больше одного
+    обращения за CooldownSeconds. Здесь только отображение: кнопка, остаток
+    секунд и сообщение. Решение «можно ли обновлять» принимает сервер.
+
+    AutoRefreshOnLoad: при первой загрузке страница сразу показывает данные из
+    нашей SQLite и, если gate свободен, тут же запускает обновление.
+*@
+
+<div class="mart-refresh @(Compact ? "mart-refresh--compact" : "")" data-mart-refresh>
+    <button type="button"
+            class="fluent-btn-standard mart-refresh-btn"
+            data-mart-refresh-btn
+            disabled="@Busy"
+            title="@Hint"
+            @onclick="OnClick">
+        @ButtonText
+    </button>
+
+    <span class="mart-refresh-status" data-mart-refresh-status>@StatusText</span>
+
+    @if (Status.IsFailed && !string.IsNullOrEmpty(Status.Error))
+    {
+        <span class="mart-refresh-error" data-mart-refresh-error>@Status.Error</span>
+    }
+    else if (Status.IsSuccess && !string.IsNullOrEmpty(Status.Message))
+    {
+        <span class="mart-refresh-message" data-mart-refresh-message>@Status.Message</span>
+    }
+</div>

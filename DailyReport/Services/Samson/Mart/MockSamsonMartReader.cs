@@ -29,11 +29,32 @@ namespace DailyReport.Services.Samson.Mart
     ///
     /// Времена событий привязаны к ЗАПРОШЕННЫМ отчётным суткам (внутри 08:00–21:00,
     /// то есть заведомо после границ суток: 06:00 у пожарной сводки и 07:00 у сводки
-    /// отделений), а <c>SnapshotAt</c> — момент снятия
-    /// среза: именно он, а не время импорта, становится «Временем сводки».
+    /// отделений), а <c>SnapshotAt</c> — время фиксации среза: именно оно, а не время
+    /// импорта, становится «Временем сводки».
+    ///
+    /// Время фиксации живёт СЕАНСОМ (см. <see cref="SessionDataAsOf"/>): витрина
+    /// пересобирается загрузчиком не чаще раза в 15 минут, поэтому повторное
+    /// открытие страницы не должно показывать новое время.
     /// </summary>
     public sealed class MockSamsonMartReader : ISamsonMartReader
     {
+        /// <summary>
+        /// Интервал сеанса загрузки витрины сводки. По умолчанию 15 минут —
+        /// столько же, сколько у загрузчика МИАС. Переопределяется
+        /// <c>Samson:MockSessionSeconds</c>; ключ нужен только для проверки мока
+        /// (иначе «сдвиг через 15 минут» пришлось бы ждать вручную).
+        /// </summary>
+        private const int DefaultSessionSeconds = 15 * 60;
+
+        /// <summary>
+        /// Состояние сеанса общее на процесс: читатель scoped (новый экземпляр на
+        /// каждый запрос и контур), а «время последней загрузки» — свойство самой
+        /// витрины, а не запроса. Иначе время сбрасывалось бы на каждой странице
+        /// и снова ползло при каждом нажатии.
+        /// </summary>
+        private static readonly object SessionLock = new();
+        private static DateTimeOffset _sessionDataAsOf;
+
         private readonly ReportingCalendar _calendar;
         private readonly IConfiguration _configuration;
 
@@ -52,25 +73,63 @@ namespace DailyReport.Services.Samson.Mart
                     "Данные в нашей базе не менялись."));
             }
 
-            var snapshot = SnapshotNow();
+            var snapshot = SessionDataAsOf();
+
+            var rows = BuildRows(reportDate, snapshot);
 
             var slice = new SamsonMartSlice
             {
                 SnapshotAt = snapshot,
                 SchemaVersion = 1,
-                Rows = BuildRows(reportDate, snapshot)
+                Rows = rows,
+                // Полный срез отдаёт все отделения одной пачкой: у всех одно время фиксации.
+                DepartmentDataAsOf = rows
+                    .Select(r => r.DepartmentId)
+                    .Distinct()
+                    .ToDictionary(id => id, _ => snapshot)
             };
 
             return Task.FromResult(SamsonMartReadResult.Ok(slice));
         }
 
         /// <summary>
-        /// Время фиксации данных. У витрины это время снятия среза; мок берёт «сейчас»
-        /// в отчётном поясе, чтобы в «Времени сводки» стоял правдоподобный момент,
-        /// а не момент чтения строк из SQLite.
+        /// Время фиксации данных — момент последнего СЕАНСА загрузчика витрины.
+        ///
+        /// У реальной витрины это <c>snapshot_at</c> последней удачной загрузки:
+        /// между сеансами оно не меняется, сколько бы раз мы ни читали витрину.
+        /// Мок повторяет это поведение, а не берёт «сейчас» на каждое чтение:
+        /// иначе «Время сводки» сдвигалось бы на каждое нажатие кнопки, как будто
+        /// загрузчик пересобирает витрину по нашему запросу.
+        ///
+        /// Сеанс открывается первым обращением и длится 15 минут; по истечении
+        /// интервала открывается следующий, и время сдвигается. Отдельного таймера
+        /// нет: интервал проверяется здесь, и это единственное место, где он
+        /// наблюдаем (фоновый таймер ничего бы не изменил для читателя витрины).
         /// </summary>
-        private DateTimeOffset SnapshotNow()
-            => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _calendar.TimeZone);
+        private DateTimeOffset SessionDataAsOf()
+        {
+            var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _calendar.TimeZone);
+
+            var configured = _configuration.GetValue<int?>("Samson:MockSessionSeconds");
+            var seconds = configured is > 0 ? configured.Value : DefaultSessionSeconds;
+            var interval = TimeSpan.FromSeconds(seconds);
+
+            lock (SessionLock)
+            {
+                // Первое обращение: загрузчик уже отработал к этому моменту.
+                if (_sessionDataAsOf == default)
+                {
+                    _sessionDataAsOf = now;
+                }
+                else if (now - _sessionDataAsOf >= interval)
+                {
+                    // Интервал прошёл — это уже следующий сеанс загрузчика.
+                    _sessionDataAsOf = now;
+                }
+
+                return _sessionDataAsOf;
+            }
+        }
 
         private static List<SamsonMartRow> BuildRows(DateOnly reportDate, DateTimeOffset snapshot)
         {
@@ -236,6 +295,95 @@ namespace DailyReport.Services.Samson.Mart
                 new DateOnly(1998, 2, 27), "5", "J209", "Острый бронхит",
                 reportDate, At(reportDate, 8, 35),
                 arrival: "new", transportability: "ambulatory"));
+
+            // ─── ЧЕТВЁРТОЕ ОТДЕЛЕНИЕ (Самсон 500004, у нас 4) ───────────────
+            // Палаты 1–9 (вместимости 3,3,3,3,3,3,5,5,5), все открыты — как в нашей БД.
+            const int dep4 = 500004;
+            const string dep4Name = "Четвёртое отделение";
+
+            rows.Add(Row(dep4, dep4Name, snapshot, 930001, "Панкратов Олег Иванович", "М",
+                new DateOnly(1961, 2, 14), "1", "J189", "Пневмония",
+                new DateOnly(2026, 11, 3), Earlier(reportDate, snapshot),
+                transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930002, "Данилова Ирина Сергеевна", "Ж",
+                new DateOnly(1954, 8, 3), "1", "I10", "Гипертония II ст.",
+                new DateOnly(2026, 11, 8), Earlier(reportDate, snapshot),
+                transportability: "ambulatory"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930003, "Шестаков Виктор Павлович", "М",
+                new DateOnly(1948, 12, 19), "1", "I64", "ОНМК",
+                new DateOnly(2026, 11, 5), Earlier(reportDate, snapshot),
+                needsCare: true, transportability: "non_transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930004, "Афанасьев Дмитрий Юрьевич", "М",
+                new DateOnly(1979, 5, 27), "2", "K359", "Острый аппендицит",
+                new DateOnly(2026, 11, 11), Earlier(reportDate, snapshot),
+                transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930005, "Миронова Татьяна Львовна", "Ж",
+                new DateOnly(1968, 9, 11), "2", "N10", "Острый пиелонефрит",
+                new DateOnly(2026, 11, 9), Earlier(reportDate, snapshot),
+                transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930006, "Крылов Максим Олегович", "М",
+                new DateOnly(1991, 3, 7), "3", "J209", "Острый бронхит",
+                new DateOnly(2026, 11, 12), Earlier(reportDate, snapshot),
+                transportability: "ambulatory"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930007, "Гущина Анна Викторовна", "Ж",
+                new DateOnly(1985, 6, 22), "3", "J069", "ОРВИ",
+                new DateOnly(2026, 11, 13), Earlier(reportDate, snapshot),
+                transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930008, "Богданов Аркадий Львович", "М",
+                new DateOnly(1957, 1, 9), "4", "I259", "ИБС",
+                new DateOnly(2026, 11, 2), Earlier(reportDate, snapshot),
+                needsCare: true, transportability: "non_transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930009, "Тимофеева Ольга Ивановна", "Ж",
+                new DateOnly(1972, 11, 30), "4", "E119", "СД 2 типа",
+                new DateOnly(2026, 11, 7), Earlier(reportDate, snapshot),
+                transportability: "ambulatory"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930010, "Савельев Пётр Андреевич", "М",
+                new DateOnly(1965, 4, 16), "4", "J449", "ХОБЛ обострение",
+                new DateOnly(2026, 11, 4), Earlier(reportDate, snapshot),
+                needsCare: true, oxygen: "ivl", transportability: "non_transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930011, "Лукьянова Вера Дмитриевна", "Ж",
+                new DateOnly(1950, 7, 5), "5", "B169", "Гепатит B",
+                new DateOnly(2026, 11, 6), Earlier(reportDate, snapshot),
+                transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930012, "Ершов Николай Степанович", "М",
+                new DateOnly(1943, 10, 28), "5", "A090", "ОКИ",
+                new DateOnly(2026, 11, 1), Earlier(reportDate, snapshot),
+                needsCare: true, transportability: "non_transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930013, "Киселёва Марина Павловна", "Ж",
+                new DateOnly(1988, 2, 18), "6", "K259", "Язвенная болезнь",
+                new DateOnly(2026, 11, 10), Earlier(reportDate, snapshot),
+                transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930014, "Прохоров Сергей Ильич", "М",
+                new DateOnly(1976, 8, 24), "6", "I64", "ОНМК",
+                new DateOnly(2026, 11, 5), Earlier(reportDate, snapshot),
+                oxygen: "face_mask", transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930015, "Захаров Мирон Ильич", "М",
+                new DateOnly(2022, 5, 10), "6", "J219", "Острый бронхиолит",
+                new DateOnly(2026, 11, 11), Earlier(reportDate, snapshot),
+                needsCare: true, careDisordered: true, transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930016, "Наумова Елена Аркадьевна", "Ж",
+                new DateOnly(1963, 3, 2), "7", "N12", "Пиелонефрит",
+                new DateOnly(2026, 11, 9), Earlier(reportDate, snapshot),
+                transportability: "ambulatory"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930017, "Гаврилов Олег Петрович", "М",
+                new DateOnly(1959, 9, 14), "7", "J189", "Пневмония",
+                new DateOnly(2026, 11, 3), Earlier(reportDate, snapshot),
+                transportability: "transportable", outRegion: true));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930018, "Дорофеева Нина Ивановна", "Ж",
+                new DateOnly(1947, 5, 21), "7", "I219", "ИБС",
+                new DateOnly(2026, 11, 2), Earlier(reportDate, snapshot),
+                needsCare: true, transportability: "non_transportable"));
+
+            // За сутки: один поступил, один выбыл.
+            rows.Add(Row(dep4, dep4Name, snapshot, 930019, "Клименко Роман Андреевич", "М",
+                new DateOnly(1989, 7, 19), "3", "J209", "Острый бронхит",
+                reportDate, At(reportDate, 10, 35),
+                arrival: "new", transportability: "transportable"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930020, "Сорокин Илья Максимович", "М",
+                new DateOnly(1971, 1, 25), "2", "J189", "Пневмония",
+                new DateOnly(2026, 11, 1), Earlier(reportDate, snapshot),
+                status: "discharged", statusAt: At(reportDate, 15, 20),
+                arrival: "new", departure: "home"));
 
             return rows;
         }

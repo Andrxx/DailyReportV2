@@ -20,4 +20,14 @@ public partial class SamsonDashboard
         ReportDate = Calendar.Today;
         Board = WardService.GetWardBoard();
     }
+
+    /// <summary>
+    /// Перечитать доску после успешного обновления витрины. Страница читает нашу
+    /// SQLite, а не витрину: чтение и импорт делает <c>IMartRefreshService</c>.
+    /// </summary>
+    public Task ReloadBoard()
+    {
+        Board = WardService.GetWardBoard();
+        return InvokeAsync(StateHasChanged);
+    }
 }

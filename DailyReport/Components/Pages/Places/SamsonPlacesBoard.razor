@@ -1,9 +1,16 @@
 @page "/samson/places/{DepartmentId:int}"
 @using DailyReport.Models
 @using DailyReport.Models.WardsModels
+@using DailyReport.Services.Documents
 @using DailyReport.Services.Places
 
 <PageTitle>Места(Самсон)</PageTitle>
+
+@* Незаполненная диета: уход со страницы — только через НЕ блокирующее подтверждение
+   («уйти без заполнения» / «остаться»). Внешний уход/перезагрузка — штатное
+   предупреждение браузера. *@
+<NavigationLock ConfirmExternalNavigation="HasUnsetDiets"
+                OnBeforeInternalNavigation="OnInternalNavigation" />
 
 <div class="max-w-[108rem] px-4 py-6">
     <p class="mb-2 text-sm"><a href="@WardRoutes.SamsonIndex" class="fluent-link">&larr; Места(Самсон)</a></p>
@@ -21,6 +28,7 @@
             <h1 class="page-title">Размещение: @Department.Name</h1>
             <span class="samson-badge">Данные из МИС</span>
         </div>
+        <MartDepartmentTime DepartmentId="DepartmentId" />
 
         @if (!IsWardDepartment)
         {
@@ -39,21 +47,10 @@
             }
 
             @* Пациенты отделения берутся из витрины «Самсона». Флаги пациента в МИС
-               не передаются — остаются нашими, как и флаг «закрыта» у палаты. *@
-            <div class="mb-4 flex flex-wrap items-center gap-3">
-                <button type="button" class="fluent-btn-standard report-import-btn"
-                        disabled="@Importing"
-                        title="@ImportButtonHint"
-                        @onclick="ImportFromSamson">Загрузить из Самсона</button>
-                @if (!string.IsNullOrEmpty(ImportMessage))
-                {
-                    <span class="report-hint report-import-message">@ImportMessage</span>
-                }
-                @if (!string.IsNullOrEmpty(ImportError))
-                {
-                    <span class="report-unlock-error report-import-error">@ImportError</span>
-                }
-            </div>
+               не передаются — остаются нашими, как и флаг «закрыта» у палаты.
+               Обновление идёт через ОДИН глобальный таймер: не чаще раза в 30 секунд
+               на всю больницу, независимо от числа открытых страниц и пользователей. *@
+            <MartRefreshBar OnRefreshed="ReloadBoard" />
 
             @if (Cards.Count == 0)
             {
@@ -128,7 +125,8 @@
                                                 <th class="samson-col-sex">Пол</th>
                                                 <th>Диагноз</th>
                                                 <th class="samson-col-date">Дата госпитализации</th>
-                                                <th class="samson-col-flags">Признаки</th>
+                                                <th class="samson-col-diet">Диета</th>
+                                                <th class="samson-col-access">Разрешения</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -140,7 +138,7 @@
                                                 {
                                                     <tr class="samson-free-row">
                                                         <td class="samson-num" data-label="№">@(i + 1)</td>
-                                                        <td colspan="6" class="samson-free" data-label="Место">свободно</td>
+                                                        <td colspan="7" class="samson-free" data-label="Место">свободно</td>
                                                     </tr>
                                                 }
                                                 else
@@ -157,14 +155,23 @@
                                                         <td data-label="Пол">@patient.Male</td>
                                                         <td data-label="Диагноз">@(string.IsNullOrWhiteSpace(patient.MkbCode) ? patient.Diagnos : $"{patient.MkbCode} {patient.Diagnos}")</td>
                                                         <td data-label="Дата госпитализации" class="samson-date">@patient.HospitalisationDate.ToString("dd.MM.yyyy")</td>
-                                                        <td data-label="Признаки">
+                                                        <td data-label="Диета" class="samson-diet-cell">
+                                                            <select class="fluent-input samson-diet"
+                                                                    value="@(patient.Diet?.ToString() ?? string.Empty)"
+                                                                    @onchange="e => SetDiet(patient.Id, e)">
+                                                                <option value="">— не назначен —</option>
+                                                                @for (var diet = MenuDocumentService.MinDiet; diet <= MenuDocumentService.MaxDiet; diet++)
+                                                                {
+                                                                    <option value="@diet">Стол @diet</option>
+                                                                }
+                                                            </select>
+                                                        </td>
+                                                        <td data-label="Разрешения">
                                                             <div class="samson-flags">
-                                                                <label class="samson-flag"><input type="checkbox" class="samson-flag-rash"
-                                                                        checked="@patient.HasRash" @onchange="e => SetFlag(patient.Id, PatientFlag.Rash, e)" /> сыпь</label>
-                                                                <label class="samson-flag"><input type="checkbox" class="samson-flag-care"
-                                                                        checked="@patient.HasCareRisk" @onchange="e => SetFlag(patient.Id, PatientFlag.CareRisk, e)" /> риск ВБИ</label>
-                                                                <label class="samson-flag"><input type="checkbox" class="samson-flag-untouchable"
-                                                                        checked="@patient.IsUntochable" @onchange="e => SetFlag(patient.Id, PatientFlag.Untouchable, e)" /> от главного</label>
+                                                                <label class="samson-flag"><input type="checkbox" class="samson-access-leave"
+                                                                        checked="@patient.CanLeave" @onchange="e => SetAccess(patient.Id, PatientAccess.Leave, e)" /> разрешён выход</label>
+                                                                <label class="samson-flag"><input type="checkbox" class="samson-access-visit"
+                                                                        checked="@patient.CanVisit" @onchange="e => SetAccess(patient.Id, PatientAccess.Visit, e)" /> разрешено посещение</label>
                                                             </div>
                                                         </td>
                                                     </tr>

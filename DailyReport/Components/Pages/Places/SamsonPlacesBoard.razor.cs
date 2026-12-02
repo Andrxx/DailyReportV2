@@ -1,9 +1,9 @@
 using DailyReport.Models;
 using DailyReport.Models.WardsModels;
 using DailyReport.Services.Reports;
-using DailyReport.Services.Samson.Mart;
 using DailyReport.Services.Wards;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
 
 namespace DailyReport.Components.Pages.Places;
@@ -26,11 +26,10 @@ public enum SamsonPlaceStatus
     Closed
 }
 
-public enum PatientFlag
+public enum PatientAccess
 {
-    Rash,
-    CareRisk,
-    Untouchable
+    Leave,
+    Visit
 }
 
 /// <summary>Палата витрины «Места(Самсон)»: пациенты и вычисляемые состояние/заполненность.</summary>
@@ -110,8 +109,6 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     [Inject] private IJSRuntime Js { get; set; } = default!;
 
-    [Inject] private SamsonMartImportService SamsonMartImporter { get; set; } = default!;
-
     [Parameter] public int DepartmentId { get; set; }
 
     public Department? Department { get; set; }
@@ -168,36 +165,56 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     }
 
     /// <summary>
-    /// Флаг пациента. Паспортные данные не меняются: запись читается заново и
-    /// переписывается штатным <c>PatientService.Update</c> с изменённым флагом.
+    /// Назначение стола (диеты) прямо из строки доски. Пустой вариант списка —
+    /// «стол не назначен» (<c>null</c>). Паспортные данные не меняются: пишется
+    /// только поле <c>Diet</c> отдельным методом сервиса.
     /// </summary>
-    public void SetFlag(int patientId, PatientFlag flag, ChangeEventArgs args)
+    public void SetDiet(int patientId, ChangeEventArgs args)
+    {
+        var raw = args.Value?.ToString();
+        int? diet = int.TryParse(raw, out var parsed) ? parsed : null;
+
+        Error = PatientService.SetDiet(patientId, diet, out var error) ? null : error;
+        LoadCards();
+    }
+
+    /// <summary>
+    /// Разрешения пациента («разрешён выход», «разрешено посещение»). Пишутся
+    /// отдельным методом сервиса: форма палат об этих полях не знает.
+    /// </summary>
+    public void SetAccess(int patientId, PatientAccess access, ChangeEventArgs args)
     {
         var value = args.Value is bool b && b;
 
-        var patient = PatientService.GetPatient(patientId);
-        if (patient is null)
+        var canLeave = access == PatientAccess.Leave ? (bool?)value : null;
+        var canVisit = access == PatientAccess.Visit ? (bool?)value : null;
+
+        Error = PatientService.SetAccess(patientId, canLeave, canVisit, out var error) ? null : error;
+        LoadCards();
+    }
+
+    /// <summary>
+    /// У кого-то в отделении не назначен стол — при уходе со страницы показываем
+    /// НЕ блокирующее предупреждение: уйти без заполнения или остаться и назначить.
+    /// </summary>
+    public bool HasUnsetDiets => Cards.Any(card => card.Patients.Any(p => p.Diet is null));
+
+    /// <summary>Переход внутри приложения при незаполненных столах — через подтверждение.</summary>
+    private async Task OnInternalNavigation(LocationChangingContext context)
+    {
+        if (!HasUnsetDiets)
         {
-            Error = "Пациент не найден.";
-            LoadCards();
             return;
         }
 
-        switch (flag)
-        {
-            case PatientFlag.Rash:
-                patient.HasRash = value;
-                break;
-            case PatientFlag.CareRisk:
-                patient.HasCareRisk = value;
-                break;
-            case PatientFlag.Untouchable:
-                patient.IsUntochable = value;
-                break;
-        }
+        var confirmed = await Js.InvokeAsync<bool>(
+            "confirm",
+            "У некоторых пациентов не назначена диета. Покинуть страницу без заполнения?");
 
-        Error = PatientService.Update(patient, out var error) ? null : error;
-        LoadCards();
+        if (!confirmed)
+        {
+            context.PreventNavigation();
+        }
     }
 
     private IJSObjectReference? dragger;
@@ -271,77 +288,17 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    // --- загрузка пациентов из витрины «Самсона» (разрез 3) ---
-
-    /// <summary>Идёт загрузка: кнопка неактивна, повторное нажатие не проходит.</summary>
-    private bool Importing { get; set; }
-
-    /// <summary>Сообщение об успешной загрузке (сколько добавлено/обновлено/пропущено).</summary>
-    private string? ImportMessage { get; set; }
-
-    /// <summary>Причина отказа загрузки.</summary>
-    private string? ImportError { get; set; }
-
-    /// <summary>Подсказка на кнопке.</summary>
-    public string ImportButtonHint => Importing
-        ? "Идёт загрузка пациентов из «Самсона»…"
-        : "Запросить пациентов отделения из витрины «Самсона». " +
-          "Флаги (сыпь, риск ВБИ, «от главного») в МИС не передаются и сохраняются как есть.";
+    // --- обновление пациентов из витрины «Самсона» (разрез 3) ---
 
     /// <summary>
-    /// Переносит пациентов отделения из витрины на доску палат: upsert по ФИО,
-    /// НИЧЕГО не удаляет — пациента, которого нет в срезе, оставляем на доске.
-    /// Паспортные данные заполняются из МИС; флаги пациента и «закрыта» остаются нашими.
-    ///
-    /// Подтверждение — как у остальных импортов: если пациенты на доске уже есть,
-    /// их данные будут заменены значениями витрины.
+    /// Вызывается полосой <see cref="DailyReport.Components.Shared.MartRefreshBar"/> после УСПЕШНОГО обновления
+    /// витрины: доска перечитывает пациентов из нашей SQLite. В саму витрину страница
+    /// не ходит — чтение и импорт делает <c>IMartRefreshService</c> под общим gate.
     /// </summary>
-    private async Task ImportFromSamson()
+    public Task ReloadBoard()
     {
-        if (Importing || Department is null) return;
-
-        ImportError = null;
-        ImportMessage = null;
-        Importing = true;
-        await InvokeAsync(StateHasChanged);
-
-        try
-        {
-            if (OccupiedTotal > 0)
-            {
-                Importing = false;
-                await InvokeAsync(StateHasChanged);
-
-                var proceed = await Js.InvokeAsync<bool>("confirm",
-                    "Загрузить пациентов из «Самсона»?\n" +
-                    "На доске уже есть пациенты — их паспортные данные будут заменены данными витрины. " +
-                    "Флаги (сыпь, риск ВБИ, «от главного») сохранятся.");
-
-                if (!proceed) return;
-
-                Importing = true;
-                await InvokeAsync(StateHasChanged);
-            }
-
-            var result = await SamsonMartImporter.ImportWardPatientsAsync(DepartmentId, Department.Name);
-
-            if (!result.Success)
-            {
-                ImportError = result.Message;
-                return;
-            }
-
-            ImportMessage = result.Message;
-            LoadCards();
-        }
-        catch (Exception ex)
-        {
-            ImportError = "Не удалось загрузить пациентов из «Самсона»: " + ex.Message;
-        }
-        finally
-        {
-            Importing = false;
-        }
+        LoadCards();
+        return InvokeAsync(StateHasChanged);
     }
 
     public async ValueTask DisposeAsync()

@@ -1870,8 +1870,17 @@ html.dark {
     width: 10.5rem;
 }
 
-.samson-col-flags {
-    width: 18rem;
+.samson-col-diet {
+    width: 9rem;
+}
+
+.samson-col-access {
+    width: 19rem;
+}
+
+.samson-diet-cell .samson-diet {
+    font-size: 0.8125rem;
+    padding: 0.2rem 0.35rem;
 }
 
 .samson-name {
@@ -2820,4 +2829,68 @@ html.dark {
     .doc-signature-line {
         border-bottom: 1px solid #000000;
     }
+}
+
+/* Обновление витрины по запросу (01.12.2026): единая полоса для страниц
+   «Места(Самсон)». Таймер один на процесс, здесь — только отображение. */
+.mart-refresh {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.mart-refresh--compact {
+    margin-bottom: 0.5rem;
+    font-size: 0.8125rem;
+}
+
+.mart-refresh-btn {
+    min-width: 9.5rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.mart-refresh-btn:disabled {
+    cursor: default;
+    opacity: 0.65;
+}
+
+.mart-refresh-status {
+    color: var(--color-foreground-2, #4A4A4A);
+    font-size: 0.8125rem;
+}
+
+.mart-refresh-message {
+    color: var(--color-foreground-2, #4A4A4A);
+    font-size: 0.8125rem;
+}
+
+.mart-refresh-error {
+    color: #B02A37;
+    font-size: 0.8125rem;
+}
+
+/* Время фиксации данных витрины под названием отделения. Красное намеренно:
+   показывает, насколько цифры могут быть не свежими (сводка на случай ЧС). */
+.mart-dept-time {
+    display: block;
+    margin-top: 0.15rem;
+    color: #B02A37;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.dark .mart-dept-time {
+    color: #FF8A8A;
+}
+
+.samson-index-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
 }

@@ -215,7 +215,7 @@ namespace DailyReport.Services.Samson.Mart
                 DepartmentName = name,
                 SamsonDepartmentId = samsonId,
                 ReportDate = reportDate,
-                SnapshotAt = slice.SnapshotAt,
+                SnapshotAt = bundle.Report.AsOf,
                 Warnings = warnings
             };
         }
@@ -285,8 +285,6 @@ namespace DailyReport.Services.Samson.Mart
                 return SamsonFireImportResult.Failed(sliceError);
             }
 
-            var fixedAt = TimeZoneInfo.ConvertTime(slice.SnapshotAt, _calendar.TimeZone).DateTime;
-
             var created = 0;
             var updated = 0;
             var skipped = 0;
@@ -313,7 +311,9 @@ namespace DailyReport.Services.Samson.Mart
                     continue;
                 }
 
-                var bundle = _aggregator.BuildFire(slice, rows, day);
+                var bundle = _aggregator.BuildFire(slice, entry.SamsonId, rows, day);
+
+                var fixedAt = TimeZoneInfo.ConvertTime(bundle.AsOf, _calendar.TimeZone).DateTime;
 
                 var existing = _fireReports.GetByNumber(entry.OurDepartmentId, day);
                 var target = existing ?? new FireReport
@@ -386,7 +386,28 @@ namespace DailyReport.Services.Samson.Mart
             string? ourDepartmentName,
             CancellationToken cancellationToken = default)
         {
-            var name = ourDepartmentName?.Trim();
+            var read = await _reader.ReadAsync(_calendar.Today, cancellationToken);
+
+            if (!read.Success || read.Slice is null)
+            {
+                return SamsonWardImportResult.Failed(read.Error ?? "Витрина «Самсона» недоступна.");
+            }
+
+            return ImportWardPatientsFromSlice(read.Slice, departmentId, ourDepartmentName);
+        }
+
+        /// <summary>
+        /// Импорт пациентов палат из УЖЕ ПРОЧИТАННОГО среза. Нужен глобальному
+        /// gate: один цикл обновления читает витрину ОДИН раз, а затем импортирует
+        /// одно или несколько отделений из того же среза. Иначе второе чтение
+        /// нарушило бы ограничение «не чаще одного обращения к витрине в 30 секунд».
+        /// </summary>
+        public SamsonWardImportResult ImportWardPatientsFromSlice(
+            SamsonMartSlice slice,
+            int departmentId,
+            string? ourDepartmentName = null)
+        {
+            var name = ResolveDepartmentName(departmentId, ourDepartmentName);
             if (string.IsNullOrEmpty(name))
             {
                 return SamsonWardImportResult.Failed("Не передано имя отделения.");
@@ -398,14 +419,6 @@ namespace DailyReport.Services.Samson.Mart
                     $"Отделение «{name}» не сопоставлено с витриной «Самсона».");
             }
 
-            var read = await _reader.ReadAsync(_calendar.Today, cancellationToken);
-
-            if (!read.Success || read.Slice is null)
-            {
-                return SamsonWardImportResult.Failed(read.Error ?? "Витрина «Самсона» недоступна.");
-            }
-
-            var slice = read.Slice;
             var sliceError = ValidateSlice(slice);
             if (sliceError is not null)
             {
@@ -425,7 +438,9 @@ namespace DailyReport.Services.Samson.Mart
             if (incoming.Count == 0)
             {
                 return SamsonWardImportResult.Failed(
-                    $"В витрине нет пациентов отделения «{name}», которые находятся в отделении и имеют номер палаты.");
+                    $"В витрине нет пациентов отделения «{name}», которые находятся в отделении и имеют номер палаты. " +
+                    "Если это витрина МИАС, устойчивого id палаты в ней нет — сопоставление «Бокс N → палата» " +
+                    "не настроено, поэтому пациенты палат из неё не загружаются.");
             }
 
             var wardNumbers = _context.Wards
@@ -531,6 +546,26 @@ namespace DailyReport.Services.Samson.Mart
         // ------------------------------------------------------------------
         // Проверки и помощники
         // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Имя отделения: переданное снаружи либо взятое из нашей БД. Глобальному
+        /// gate имя заранее неизвестно — он импортирует по идентификатору, поэтому
+        /// подстановка нужна здесь, а не в вызывающем коде.
+        /// </summary>
+        private string? ResolveDepartmentName(int departmentId, string? ourDepartmentName)
+        {
+            var name = ourDepartmentName?.Trim();
+            if (!string.IsNullOrEmpty(name))
+            {
+                return name;
+            }
+
+            return _context.Departments
+                .AsNoTracking()
+                .Where(d => d.Id == departmentId)
+                .Select(d => d.Name)
+                .FirstOrDefault();
+        }
 
         /// <summary>
         /// Проверки среза из § 8 согласованной схемы витрины. Возвращает текст отказа
