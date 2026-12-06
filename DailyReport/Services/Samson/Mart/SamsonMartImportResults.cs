@@ -123,6 +123,13 @@ namespace DailyReport.Services.Samson.Mart
             => new() { Error = error, Notes = notes ?? Array.Empty<string>() };
     }
 
+    /// <summary>
+    /// Проблема сопоставления пациента при импорте из витрины. Показывается
+    /// на доске отделения красным: сопоставление по ФИО не выполняется, поэтому
+    /// такую строку импорт не трогает и ничего не угадывает.
+    /// </summary>
+    public sealed record SamsonPatientIssue(string Name, string Text);
+
     /// <summary>Итог импорта пациентов палат из витрины (разрез «Палаты»).</summary>
     public sealed class SamsonWardImportResult
     {
@@ -140,9 +147,22 @@ namespace DailyReport.Services.Samson.Mart
 
         public int Updated { get; init; }
 
+        /// <summary>
+        /// Сколько пациентов удалено из нашей базы: их нет в срезе витрины.
+        /// Витрина — единственный источник истины по составу пациентов.
+        /// </summary>
+        public int Deleted { get; init; }
+
         public int Skipped { get; init; }
 
         public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Пациенты, которых не удалось сопоставить/записать. Показываются
+        /// на доске отделения красным, чтобы проблема была видна сразу.
+        /// </summary>
+        public IReadOnlyList<SamsonPatientIssue> PatientIssues { get; init; }
+            = Array.Empty<SamsonPatientIssue>();
 
         public string Message
         {
@@ -154,7 +174,7 @@ namespace DailyReport.Services.Samson.Mart
                 }
 
                 var message = $"Пациенты отделения «{DepartmentName}» по витрине «Самсона»: " +
-                              $"добавлено {Created}, обновлено {Updated}, пропущено {Skipped}.";
+                              $"добавлено {Created}, обновлено {Updated}, удалено {Deleted}, пропущено {Skipped}.";
 
                 if (SnapshotAt is DateTimeOffset snapshot)
                 {

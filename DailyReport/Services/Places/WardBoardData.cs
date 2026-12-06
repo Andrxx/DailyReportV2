@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DailyReport.Models.WardsModels;
+using DailyReport.Services.Wards;
 
 namespace DailyReport.Services.Places;
 
@@ -24,11 +25,11 @@ public static class WardBoardStatusRules
 
     public static string Text(WardBoardStatus status) => status switch
     {
-        WardBoardStatus.Closed => "закрыта",
-        WardBoardStatus.Overflow => "переполнена",
-        WardBoardStatus.Full => "заполнена",
-        WardBoardStatus.Partial => "частично занята",
-        _ => "свободна"
+        WardBoardStatus.Closed => "закрыт",
+        WardBoardStatus.Overflow => "переполнен",
+        WardBoardStatus.Full => "заполнен",
+        WardBoardStatus.Partial => "частично занят",
+        _ => "свободен"
     };
 
     public static string CssClass(WardBoardStatus status) => status switch
@@ -73,6 +74,15 @@ public sealed class WardBoardDepartment
     public int Closed => Wards.Count(w => !w.CanPut);
 
     public int Overflow => Wards.Count(w => w.OverflowCount > 0);
+
+    /// <summary>Пациенты без места (витрина не отдала палату). В занятость палат не входят.</summary>
+    public int Unplaced { get; init; }
+
+    /// <summary>
+    /// Пациенты с местом, которого нет в нашем справочнике палат (бокс МИС).
+    /// На доске они в отдельном блоке, в занятость палат тоже не входят.
+    /// </summary>
+    public int Unmapped { get; init; }
 }
 
 public sealed class WardBoardWard
@@ -104,7 +114,17 @@ public sealed class WardBoardPatient
 
     public string AgeText { get; init; } = string.Empty;
 
+    /// <summary>Код МКБ из базы (может быть пустым у исторических записей).</summary>
     public string MkbCode { get; init; } = string.Empty;
+
+    /// <summary>Свободный текст диагноза из базы — только для добора кода, на экран не выводится.</summary>
+    public string Diagnos { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Код МКБ для показа: <see cref="MkbCode"/>, а при его отсутствии — код, выведенный
+    /// из исторического текста <see cref="Diagnos"/>; «—», если кода нет вообще.
+    /// </summary>
+    public string DisplayCode => PatientDiagnosis.CodeFor(MkbCode, Diagnos) ?? "—";
 
     public DateTime HospitalisationDate { get; init; }
 

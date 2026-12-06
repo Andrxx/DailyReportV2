@@ -1,12 +1,12 @@
 @page "/samson/dashboard"
 @using DailyReport.Services.Places
 
-<PageTitle>Палаты — все отделения</PageTitle>
+<PageTitle>Боксы — все отделения</PageTitle>
 
 <div class="samson-dash">
     <header class="samson-dash-head">
         <div class="samson-dash-headline">
-            <h1 class="samson-dash-title">Палаты — все отделения</h1>
+            <h1 class="samson-dash-title">Боксы — все отделения</h1>
             <span class="samson-dash-date">@ReportDate.ToString("dd.MM.yyyy")</span>
         </div>
 
@@ -19,11 +19,11 @@
         </div>
 
         <div class="samson-dash-legend">
-            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--free"></span>свободна</span>
-            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--partial"></span>частично занята</span>
-            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--full"></span>заполнена</span>
-            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--overflow"></span>переполнена</span>
-            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--closed"></span>закрыта</span>
+            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--free"></span>свободен</span>
+            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--partial"></span>частично занят</span>
+            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--full"></span>заполнен</span>
+            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--overflow"></span>переполнен</span>
+            <span class="samson-dash-legend-item"><span class="samson-dash-dot samson-card--closed"></span>закрыт</span>
         </div>
 
         <MartRefreshBar OnRefreshed="ReloadBoard" Compact="true" />
@@ -31,7 +31,7 @@
 
     @if (Board.Departments.Count == 0)
     {
-        <div class="samson-dash-empty-state">Отделений с палатами нет.</div>
+        <div class="samson-dash-empty-state">Отделений с боксами нет.</div>
     }
     else
     {
@@ -53,6 +53,14 @@
                             {
                                 <span class="samson-dash-dep-overflow">переполнено @department.Overflow</span>
                             }
+                            @if (department.Unplaced > 0)
+                            {
+                                <span class="samson-dash-dep-unplaced" title="Пациенты без места: витрина не отдала бокс">вне боксов @department.Unplaced</span>
+                            }
+                            @if (department.Unmapped > 0)
+                            {
+                                <span class="samson-dash-dep-unmapped" title="Пациенты в местах, которых нет в справочнике боксов (бокс МИС)">неизв. места @department.Unmapped</span>
+                            }
                         </div>
                     </div>
 
@@ -62,7 +70,7 @@
                             <div class="samson-dash-ward @ward.StatusClass">
                                 <div class="samson-dash-ward-head">
                                     <a class="samson-dash-ward-name" href="@WardRoutes.SamsonDepartment(department.Id)"
-                                       title="Открыть отделение @department.Name">Палата @ward.Number</a>
+                                       title="Открыть отделение @department.Name">Бокс @ward.Number</a>
                                     <span class="samson-dash-ward-count">@ward.Occupied/@ward.Capacity</span>
                                     <span class="samson-dash-status-dot" title="@ward.StatusText" aria-label="@ward.StatusText"></span>
                                     @if (ward.FreeSlots > 0)
@@ -81,10 +89,10 @@
                                 <div class="samson-dash-patients">
                                     @foreach (var patient in ward.Patients)
                                     {
-                                        <div class="samson-dash-patient" title="@patient.MkbCode">
+                                        <div class="samson-dash-patient" title="@patient.DisplayCode">
                                             <span class="samson-dash-sex">@patient.Male</span>
                                             <span class="samson-dash-age">@patient.AgeText</span>
-                                            <span class="samson-dash-mkb">@(string.IsNullOrWhiteSpace(patient.MkbCode) ? "—" : patient.MkbCode)</span>
+                                            <span class="samson-dash-mkb">@patient.DisplayCode</span>
                                             <span class="samson-dash-pdate">@patient.HospitalisationDate.ToString("dd.MM")</span>
                                             @if (patient.HasFlags)
                                             {

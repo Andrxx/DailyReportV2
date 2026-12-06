@@ -20,13 +20,16 @@
                      class="rounded-control px-3 py-1.5 text-sm text-foreground-2 transition-colors hover:bg-fill-hover hover:text-foreground-1 active:bg-fill-subtle focus-fluent">
                 Пожарная сводка
             </NavLink>
-            <NavLink href="@WardRoutes.LegacyIndex" ActiveClass="bg-fill-subtle text-accent"
+            @* Старая ручная страница «Места» исключена из разработки на данном этапе
+               (решение 06.12.2026): пункт скрыт, но маршрут /places и сама страница
+               сохраняются как аварийный ручной режим. Не удалять. *@
+            <NavLink href="@WardRoutes.LegacyIndex" hidden ActiveClass="bg-fill-subtle text-accent"
                      class="rounded-control px-3 py-1.5 text-sm text-foreground-2 transition-colors hover:bg-fill-hover hover:text-foreground-1 active:bg-fill-subtle focus-fluent">
                 Места
             </NavLink>
             <NavLink href="@WardRoutes.SamsonIndex" ActiveClass="bg-fill-subtle text-accent"
                      class="rounded-control px-3 py-1.5 text-sm text-foreground-2 transition-colors hover:bg-fill-hover hover:text-foreground-1 active:bg-fill-subtle focus-fluent">
-                Места(Самсон)
+                Пациенты (Самсон)
             </NavLink>
             <NavLink href="/wards" ActiveClass="bg-fill-subtle text-accent"
                      class="rounded-control px-3 py-1.5 text-sm text-foreground-2 transition-colors hover:bg-fill-hover hover:text-foreground-1 active:bg-fill-subtle focus-fluent">

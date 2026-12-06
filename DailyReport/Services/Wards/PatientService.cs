@@ -58,20 +58,32 @@ namespace DailyReport.Services.Wards
         /// <summary>
         /// Оформление пациента в палату. Проверяются ФИО, номер палаты, отделение,
         /// дата попадания и наличие самой палаты в отделении.
+        /// <paramref name="allowUnplaced"/> — для импорта из витрины «Самсона»: пациент
+        /// может быть без палаты (витрина не отдала место), тогда номер палаты не
+        /// требуется и наличие палаты не проверяется. Ручная форма флаг не передаёт.
         /// </summary>
         public bool Add(Patient patient, out string error)
+            => Add(patient, allowUnplaced: false, out error);
+
+        public bool Add(Patient patient, bool allowUnplaced, out string error)
         {
             error = string.Empty;
 
-            if (!Validate(patient, out error))
+            if (!Validate(patient, allowUnplaced, out error))
             {
                 return false;
             }
 
             patient.Name = patient.Name.Trim();
-            patient.WardNumber = patient.WardNumber.Trim();
+            patient.WardNumber = (patient.WardNumber ?? string.Empty).Trim();
 
-            if (!WardExists(patient.Department, patient.WardNumber))
+            // Импорт из витрины «Самсона» (allowUnplaced) кладёт пациента как есть:
+            // витрина может отдать бокс МИС («Бокс 777»), которого нет в нашем
+            // справочнике палат. Такой пациент не отклоняется — на доске он попадает
+            // в блок «не сопоставленные с Самсоном». Ручная форма флаг не передаёт.
+            if (!allowUnplaced
+                && !string.IsNullOrEmpty(patient.WardNumber)
+                && !WardExists(patient.Department, patient.WardNumber))
             {
                 error = $"Палата «{patient.WardNumber}» в этом отделении не найдена.";
                 return false;
@@ -84,10 +96,14 @@ namespace DailyReport.Services.Wards
 
         /// <summary>
         /// Правка пациента. <c>Age</c>/<c>AgeMonts</c>/<c>IsDisodered</c>/<c>Diet</c>/
-        /// <c>CanLeave</c>/<c>CanVisit</c> сохраняются исходными — форма палат их не
-        /// редактирует (стол и разрешения меняются отдельными методами).
+        /// <c>FundingType</c>/<c>CanLeave</c>/<c>CanVisit</c> сохраняются исходными —
+        /// форма палат их не редактирует (стол, финансирование и разрешения меняются
+        /// отдельными методами).
         /// </summary>
         public bool Update(Patient patient, out string error)
+            => Update(patient, allowUnplaced: false, out error);
+
+        public bool Update(Patient patient, bool allowUnplaced, out string error)
         {
             error = string.Empty;
 
@@ -97,7 +113,7 @@ namespace DailyReport.Services.Wards
                 return false;
             }
 
-            if (!Validate(patient, out error))
+            if (!Validate(patient, allowUnplaced, out error))
             {
                 return false;
             }
@@ -109,11 +125,11 @@ namespace DailyReport.Services.Wards
                 return false;
             }
 
-            var newNumber = patient.WardNumber.Trim();
+            var newNumber = (patient.WardNumber ?? string.Empty).Trim();
             var moved = stored.Department != patient.Department
                 || !string.Equals((stored.WardNumber ?? string.Empty).Trim(), newNumber, StringComparison.OrdinalIgnoreCase);
 
-            if (moved && !WardExists(patient.Department, newNumber))
+            if (!allowUnplaced && moved && !string.IsNullOrEmpty(newNumber) && !WardExists(patient.Department, newNumber))
             {
                 error = $"Палата «{newNumber}» в этом отделении не найдена.";
                 return false;
@@ -164,6 +180,39 @@ namespace DailyReport.Services.Wards
             }
 
             stored.Diet = diet;
+            _context.SaveChanges();
+            return true;
+        }
+
+        /// <summary>
+        /// Тип финансирования пациента (ОМС / бюджет / платно). Отдельный метод по той же
+        /// причине, что и <see cref="SetDiet"/>: форму палат это поле не интересует, и
+        /// <see cref="Update"/> его не пишет (иначе сохранение формы затирало бы выбор).
+        /// <c>null</c> — тип не задан.
+        /// </summary>
+        public bool SetFundingType(int patientId, FundingType? fundingType, out string error)
+        {
+            error = string.Empty;
+
+            if (fundingType is { } value && !Enum.IsDefined(value))
+            {
+                error = "Неизвестный тип финансирования.";
+                return false;
+            }
+
+            var stored = _context.Patients.FirstOrDefault(p => p.Id == patientId);
+            if (stored is null)
+            {
+                error = "Пациент не найден.";
+                return false;
+            }
+
+            if (stored.FundingType == fundingType)
+            {
+                return true;
+            }
+
+            stored.FundingType = fundingType;
             _context.SaveChanges();
             return true;
         }
@@ -259,7 +308,7 @@ namespace DailyReport.Services.Wards
             return true;
         }
 
-        private static bool Validate(Patient patient, out string error)
+        private static bool Validate(Patient patient, bool allowUnplaced, out string error)
         {
             if (string.IsNullOrWhiteSpace(patient.Name))
             {
@@ -267,7 +316,7 @@ namespace DailyReport.Services.Wards
                 return false;
             }
 
-            if (string.IsNullOrWhiteSpace(patient.WardNumber))
+            if (!allowUnplaced && string.IsNullOrWhiteSpace(patient.WardNumber))
             {
                 error = "Укажите номер палаты.";
                 return false;

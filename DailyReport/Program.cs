@@ -56,16 +56,35 @@ builder.Services.AddScoped<ISamsonConnector, MockSamsonConnector>();
 builder.Services.AddScoped<SamsonReportMapper>();
 builder.Services.AddScoped<SamsonImportService>();
 
-// витрина «Самсона» (транспорт 14.11.2026): читаем PostgreSQL-витрину вместо HTTP-АПИ.
-// Сейчас — два мока, склеенных в один срез: полный срез на отделения 1–4
-// (MockSamsonMartReader) и реальная таблица active movement на отделения 5–8
-// (MockActiveMovementMartReader). На сервере регистрация ISamsonMartReader
-// сменится на реализацию на Npgsql (ADO.NET, без второго DbContext).
-// SamsonImportService + MockSamsonConnector выше остаются как отложенный АПИ-шов.
-builder.Services.AddScoped<MockSamsonMartReader>();
-builder.Services.AddScoped<MockActiveMovementMartReader>();
-builder.Services.AddScoped<ISamsonMartReader, CompositeSamsonMartReader>();
+// витрина «Самсона» (транспорт 14.11.2026): читаем PostgreSQL-витрину, а не HTTP-АПИ.
+// Транспорт выбирается флагом Samson:Transport:
+// - Mock (по умолчанию) — два мока, склеенных в один срез: полный срез на отделения
+//   1–4 (MockSamsonMartReader) и реальная таблица active movement на отделения 5–8
+//   и ОРИТ (MockActiveMovementMartReader);
+// - Postgres — БОЕВАЯ витрина МИАС public.fact_active_movement через ADO.NET (Npgsql),
+//   класс SamsonMartConnector. Читается ТОЛЬКО раздел «Пациенты (Самсон)»: сводка
+//   и пожарная сводка продолжают работать через ISamsonConnector (мок).
+// Остальные слои (агрегатор, маппер, импорт, кнопки) от транспорта не зависят:
+// на сервере достаточно задать Samson__Transport=Postgres и Samson__ConnectionString.
+var samsonTransport = builder.Configuration["Samson:Transport"];
+
+if (string.Equals(samsonTransport, "Postgres", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<ISamsonMartReader, SamsonMartConnector>();
+}
+else
+{
+    builder.Services.AddScoped<MockSamsonMartReader>();
+    builder.Services.AddScoped<MockActiveMovementMartReader>();
+    builder.Services.AddScoped<ISamsonMartReader, CompositeSamsonMartReader>();
+}
+
 builder.Services.AddScoped<SamsonMartAggregator>();
+
+// ошибки сопоставления пациентов последнего импорта — на процесс, не на контур:
+// их пишет фоновое обновление витрины, а читает доска отделения (возможно, другая сессия).
+builder.Services.AddSingleton<SamsonPatientErrorStore>();
+
 builder.Services.AddScoped<SamsonMartImportService>();
 
 // обновление витрины по запросу: глобальный gate (один на процесс) не даёт

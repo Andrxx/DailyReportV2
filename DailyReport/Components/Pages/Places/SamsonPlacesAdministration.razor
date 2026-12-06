@@ -3,16 +3,16 @@
 @using DailyReport.Services.Places
 @using DailyReport.Components.Shared
 
-<PageTitle>Места(Самсон)</PageTitle>
+<PageTitle>Пациенты (Самсон)</PageTitle>
 
-<h1 class="page-title text-center">Места(Самсон)</h1>
+<h1 class="page-title text-center">Пациенты (Самсон)</h1>
 
 <MartRefreshBar Compact="true" />
 
 @if (Departments.Count == 0)
 {
     <div class="mx-auto mt-4 max-w-xl rounded-card border border-stroke bg-neutral-layer-2 p-6 text-center text-foreground-3 shadow-card">
-        Отделений с палатами нет.
+        Отделений с боксами нет.
     </div>
 }
 else

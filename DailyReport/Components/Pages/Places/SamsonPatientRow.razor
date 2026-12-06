@@ -1,0 +1,92 @@
+@using DailyReport.Models.WardsModels
+@using DailyReport.Services.Documents
+
+@* Строка пациента доски «Пациенты (Самсон)»: одна и та же разметка у боксов, у блока
+   «не распределённые по боксам» и у блока «в боксах, не сопоставленных с Самсоном».
+   Поэтому вынесена в компонент, а не повторяется трижды. *@
+<tr class="samson-row" data-patient-row="@Patient.Id">
+    <td class="samson-num" data-label="№">
+        <div class="place-drag-handle samson-drag" draggable="true" data-patient-id="@Patient.Id"
+             title="Перетащите, чтобы перенести пациента в другой бокс">
+            <span>@Index</span>
+        </div>
+    </td>
+    <td data-label="ФИО" class="samson-name">@Patient.Name</td>
+    <td data-label="Возраст">@Patient.sAge</td>
+    <td data-label="Пол">@Patient.Male</td>
+    <td data-label="Диагноз">@Diagnosis</td>
+    <td data-label="Дата госпитализации" class="samson-date">@Patient.HospitalisationDate.ToString("dd.MM.yyyy")</td>
+    <td data-label="Диета" class="samson-diet-cell">
+        <select class="fluent-input samson-diet"
+                value="@(Patient.Diet?.ToString() ?? string.Empty)"
+                @onchange="OnDietChangedAsync">
+            <option value="">— не назначен —</option>
+            @for (var diet = MenuDocumentService.MinDiet; diet <= MenuDocumentService.MaxDiet; diet++)
+            {
+                <option value="@diet">Стол @diet</option>
+            }
+        </select>
+    </td>
+    <td data-label="Финансирование" class="samson-funding-cell">
+        <select class="fluent-input samson-funding"
+                value="@(Patient.FundingType?.ToString() ?? string.Empty)"
+                @onchange="OnFundingChangedAsync">
+            <option value="">— не задано —</option>
+            @foreach (var option in FundingOptions)
+            {
+                <option value="@option.Value">@option.Label</option>
+            }
+        </select>
+    </td>
+    <td data-label="Разрешения">
+        <div class="samson-flags">
+            <label class="samson-flag"><input type="checkbox" class="samson-access-leave"
+                    checked="@Patient.CanLeave" @onchange="OnLeaveChangedAsync" /> разрешён выход</label>
+            <label class="samson-flag"><input type="checkbox" class="samson-access-visit"
+                    checked="@Patient.CanVisit" @onchange="OnVisitChangedAsync" /> разрешено посещение</label>
+        </div>
+    </td>
+</tr>
+
+@code {
+    [Parameter, EditorRequired] public Patient Patient { get; set; } = default!;
+
+    /// <summary>Порядковый номер в пределах своего блока (бокса или списка).</summary>
+    [Parameter] public int Index { get; set; }
+
+    /// <summary>Код МКБ для колонки «Диагноз» (имя в витрине не выводится).</summary>
+    [Parameter] public string Diagnosis { get; set; } = "—";
+
+    [Parameter] public EventCallback<(int PatientId, int? Diet)> OnDietChanged { get; set; }
+
+    [Parameter] public EventCallback<(int PatientId, FundingType? Funding)> OnFundingChanged { get; set; }
+
+    [Parameter] public EventCallback<(int PatientId, PatientAccess Access, bool Value)> OnAccessChanged { get; set; }
+
+    private static readonly (FundingType Value, string Label)[] FundingOptions =
+    {
+        (FundingType.Oms, "ОМС"),
+        (FundingType.Budget, "Бюджет"),
+        (FundingType.Paid, "Платно")
+    };
+
+    private Task OnDietChangedAsync(ChangeEventArgs args)
+    {
+        int? diet = int.TryParse(args.Value?.ToString(), out var parsed) ? parsed : null;
+        return OnDietChanged.InvokeAsync((Patient.Id, diet));
+    }
+
+    private Task OnFundingChangedAsync(ChangeEventArgs args)
+    {
+        FundingType? funding = Enum.TryParse<FundingType>(args.Value?.ToString(), out var parsed)
+            ? parsed
+            : null;
+        return OnFundingChanged.InvokeAsync((Patient.Id, funding));
+    }
+
+    private Task OnLeaveChangedAsync(ChangeEventArgs args)
+        => OnAccessChanged.InvokeAsync((Patient.Id, PatientAccess.Leave, args.Value is bool b && b));
+
+    private Task OnVisitChangedAsync(ChangeEventArgs args)
+        => OnAccessChanged.InvokeAsync((Patient.Id, PatientAccess.Visit, args.Value is bool b && b));
+}

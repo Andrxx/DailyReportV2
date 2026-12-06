@@ -326,8 +326,10 @@ namespace DailyReport.Services.Samson.Mart
         // ------------------------------------------------------------------
 
         /// <summary>
-        /// Строки для разреза «Палаты»: только те, кто находится в отделении сейчас
-        /// и кому известен номер палаты. Выбывшие/переведённые на доску не попадают.
+        /// Строки для разреза «Палаты»: только те, кто находится в отделении сейчас.
+        /// Выбывшие/переведённые на доску не попадают. Пациент без палаты (витрина
+        /// не отдала место либо оно не сопоставлено) тоже возвращается — на доске он
+        /// попадает в блок «не распределённые по палатам», а не теряется.
         /// Флаги пациента (сыпь, риск ВБИ, «от главного») в витрине — резервные колонки:
         /// в «Самсоне» их нет, поэтому в пациентов они НЕ переносятся.
         /// </summary>
@@ -335,10 +337,10 @@ namespace DailyReport.Services.Samson.Mart
         {
             return LatestPerPatient(rows)
                 .Where(r => r.StatusRecognized && IsStatus(r, "in_department"))
-                .Where(r => !string.IsNullOrWhiteSpace(r.WardNumber))
                 .Select(r => new SamsonWardPatient
                 {
-                    WardNumber = r.WardNumber!.Trim(),
+                    PatientId = r.PatientId,
+                    WardNumber = (r.WardNumber ?? string.Empty).Trim(),
                     Name = r.PatientFio.Trim(),
                     Sex = string.IsNullOrWhiteSpace(r.Sex) ? null : r.Sex.Trim(),
                     BirthDate = r.BirthDate,
@@ -498,6 +500,13 @@ namespace DailyReport.Services.Samson.Mart
     /// <summary>Пациент для разреза «Палаты» (только то, что витрина действительно отдаёт).</summary>
     public sealed class SamsonWardPatient
     {
+        /// <summary>
+        /// Идентификатор пациента в витрине (<c>client_id</c>). По нему пациент
+        /// сопоставляется с нашей записью (<c>Patient.SamsonId</c>). <c>0</c> —
+        /// витрина идентификатор не отдала: сопоставить нечем.
+        /// </summary>
+        public required int PatientId { get; init; }
+
         public required string WardNumber { get; init; }
 
         public required string Name { get; init; }

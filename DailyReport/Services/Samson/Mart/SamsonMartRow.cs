@@ -65,8 +65,15 @@ namespace DailyReport.Services.Samson.Mart
         /// <summary>Дата госпитализации (не дата поступления в текущее отделение).</summary>
         public DateOnly? AdmissionDate { get; init; }
 
+        /// <summary>
+        /// Номер палаты. В боевой витрине это номер из <c>placement_name</c> («Бокс 12» →
+        /// «12»): номер бокса считается номером нашей палаты. Место, которое не сводится
+        /// к числу или которому нет палаты в справочнике отделения, остаётся без номера —
+        /// пациент показывается в блоке «не распределённые».
+        /// </summary>
         public string? WardNumber { get; init; }
 
+        /// <summary>Числового id палаты витрина не отдаёт — всегда <c>null</c>.</summary>
         public int? WardId { get; init; }
 
         /// <summary>Код МКБ-10 основного диагноза без точки (<c>J189</c>).</summary>

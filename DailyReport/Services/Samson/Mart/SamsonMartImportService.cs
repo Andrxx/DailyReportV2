@@ -40,6 +40,7 @@ namespace DailyReport.Services.Samson.Mart
         private readonly DepReportService _reports;
         private readonly FireReportService _fireReports;
         private readonly PatientService _patients;
+        private readonly SamsonPatientErrorStore _patientErrors;
         private readonly ApplicationContext _context;
         private readonly ReportingCalendar _calendar;
         private readonly FireReportingCalendar _fireCalendar;
@@ -51,6 +52,7 @@ namespace DailyReport.Services.Samson.Mart
             DepReportService reports,
             FireReportService fireReports,
             PatientService patients,
+            SamsonPatientErrorStore patientErrors,
             ApplicationContext context,
             ReportingCalendar calendar,
             FireReportingCalendar fireCalendar)
@@ -61,6 +63,7 @@ namespace DailyReport.Services.Samson.Mart
             _reports = reports;
             _fireReports = fireReports;
             _patients = patients;
+            _patientErrors = patientErrors;
             _context = context;
             _calendar = calendar;
             _fireCalendar = fireCalendar;
@@ -375,11 +378,11 @@ namespace DailyReport.Services.Samson.Mart
 
         /// <summary>
         /// Переносит пациентов отделения из витрины на доску палат.
-        /// Upsert по паре (отделение, ФИО): ФИО — единственный маркер, который есть
-        /// в обоих справочниках (внешний id пациента в нашей модели пока не заведён).
-        /// НИЧЕГО не удаляет: пациент, которого в срезе нет, остаётся на доске.
-        /// Флаги (сыпь/риск ВБИ/«от главного») в витрине — резервные колонки, в «Самсоне»
-        /// их нет, поэтому у существующего пациента они сохраняются как были.
+        /// Пациент сопоставляется ТОЛЬКО по <c>SamsonId</c> (<c>client_id</c> витрины):
+        /// ФИО не уникально и идентификатором не является. Витрина — единственный
+        /// источник истины по составу пациентов: кого в срезе нет, тот удаляется
+        /// (см. <see cref="RemovePatientsMissingFromSlice"/>). Ручные поля (диета,
+        /// финансирование, разрешения, флаги) у сопоставленного пациента сохраняются.
         /// </summary>
         public async Task<SamsonWardImportResult> ImportWardPatientsAsync(
             int departmentId,
@@ -405,7 +408,8 @@ namespace DailyReport.Services.Samson.Mart
         public SamsonWardImportResult ImportWardPatientsFromSlice(
             SamsonMartSlice slice,
             int departmentId,
-            string? ourDepartmentName = null)
+            string? ourDepartmentName = null,
+            bool deleteStale = true)
         {
             var name = ResolveDepartmentName(departmentId, ourDepartmentName);
             if (string.IsNullOrEmpty(name))
@@ -413,7 +417,7 @@ namespace DailyReport.Services.Samson.Mart
                 return SamsonWardImportResult.Failed("Не передано имя отделения.");
             }
 
-            if (!SamsonDepartmentMap.TryGetSamsonId(departmentId, out var samsonId))
+            if (!SamsonDepartmentMap.TryGetSamsonId(departmentId, out _))
             {
                 return SamsonWardImportResult.Failed(
                     $"Отделение «{name}» не сопоставлено с витриной «Самсона».");
@@ -425,7 +429,9 @@ namespace DailyReport.Services.Samson.Mart
                 return SamsonWardImportResult.Failed(sliceError);
             }
 
-            var rows = slice.Rows.Where(r => r.DepartmentId == samsonId).ToList();
+            var rows = slice.Rows
+                .Where(r => SamsonDepartmentMap.ResolveOurDepartment(r.DepartmentId, r.DepartmentName) == departmentId)
+                .ToList();
 
             if (rows.Count == 0)
             {
@@ -438,9 +444,7 @@ namespace DailyReport.Services.Samson.Mart
             if (incoming.Count == 0)
             {
                 return SamsonWardImportResult.Failed(
-                    $"В витрине нет пациентов отделения «{name}», которые находятся в отделении и имеют номер палаты. " +
-                    "Если это витрина МИАС, устойчивого id палаты в ней нет — сопоставление «Бокс N → палата» " +
-                    "не настроено, поэтому пациенты палат из неё не загружаются.");
+                    $"В витрине нет пациентов отделения «{name}», которые находятся в отделении.");
             }
 
             var wardNumbers = _context.Wards
@@ -455,28 +459,52 @@ namespace DailyReport.Services.Samson.Mart
             var updated = 0;
             var skipped = 0;
             var notes = new List<string>();
+            var issues = new List<SamsonPatientIssue>();
 
             foreach (var row in incoming)
             {
-                if (!wardNumbers.Any(n => string.Equals((n ?? string.Empty).Trim(), row.WardNumber, StringComparison.OrdinalIgnoreCase)))
+                var wardNumber = (row.WardNumber ?? string.Empty).Trim();
+
+                // Пациент без палаты (витрина не отдала место) или с местом, которого
+                // нет в нашем справочнике (бокс МИС без такой палаты), не отбрасывается:
+                // он попадает на доску в блок «не распределённые» / «не сопоставленные
+                // с Самсоном». Место «Бокс N» считается палатой N (решение 06.12.2026).
+                if (wardNumber.Length > 0
+                    && !wardNumbers.Any(n => string.Equals((n ?? string.Empty).Trim(), wardNumber, StringComparison.OrdinalIgnoreCase)))
                 {
-                    skipped++;
-                    notes.Add($"Палата «{row.WardNumber}» в отделении не найдена — «{row.Name}» пропущен.");
-                    continue;
+                    notes.Add($"Бокс/место «{wardNumber}» не сопоставлено с палатой — «{row.Name}» показан в отдельном блоке.");
                 }
 
                 var age = SamsonMartAge.Format(row.BirthDate, _calendar.Today);
                 var admission = row.AdmissionDate ?? _calendar.Today;
 
-                var current = stored.FirstOrDefault(p =>
-                    string.Equals((p.Name ?? string.Empty).Trim(), row.Name, StringComparison.OrdinalIgnoreCase));
+                // Витрина не отдала идентификатор пациента — сопоставить нечем.
+                // По ФИО НЕ ищем: однофамильцы склеились бы, а «правильный» пациент
+                // остался бы без обновления. Ошибку показываем на доске.
+                if (row.PatientId <= 0)
+                {
+                    skipped++;
+                    issues.Add(new SamsonPatientIssue(
+                        row.Name,
+                        "В витрине «Самсона» нет идентификатора пациента — сопоставить нечем, строка пропущена."));
+                    continue;
+                }
+
+                var current = stored.FirstOrDefault(p => p.SamsonId == row.PatientId)
+                    // Пациент мог перейти в другое отделение: ищем его по id витрины
+                    // во всей таблице, чтобы перенести запись, а не создать дубль
+                    // (иначе пропали бы диета, финансирование и разрешения).
+                    ?? _context.Patients
+                        .AsNoTracking()
+                        .FirstOrDefault(p => p.SamsonId == row.PatientId);
 
                 if (current is null)
                 {
                     var patient = new Patient
                     {
+                        SamsonId = row.PatientId,
                         Department = departmentId,
-                        WardNumber = row.WardNumber,
+                        WardNumber = wardNumber,
                         Name = row.Name,
                         Male = row.Sex ?? string.Empty,
                         sAge = age,
@@ -485,14 +513,14 @@ namespace DailyReport.Services.Samson.Mart
                         HospitalisationDate = admission.ToDateTime(TimeOnly.MinValue)
                     };
 
-                    if (_patients.Add(patient, out var addError))
+                    if (_patients.Add(patient, allowUnplaced: true, out var addError))
                     {
                         created++;
                     }
                     else
                     {
                         skipped++;
-                        notes.Add($"«{row.Name}» не добавлен: {addError}");
+                        issues.Add(new SamsonPatientIssue(row.Name, $"не добавлен: {addError}"));
                     }
 
                     continue;
@@ -502,7 +530,16 @@ namespace DailyReport.Services.Samson.Mart
                 {
                     Id = current.Id,
                     Department = departmentId,
-                    WardNumber = row.WardNumber,
+                    // Витрина не отдала место — сохраняем уже выбранную у нас палату:
+                    // иначе ручной перенос на доске («не распределён» → палата) стирался
+                    // бы при каждом следующем обновлении витрины. При ПЕРЕВОДЕ в другое
+                    // отделение старую палату не переносим: номер относится к прежнему
+                    // отделению и здесь палатой не является.
+                    WardNumber = wardNumber.Length > 0
+                        ? wardNumber
+                        : current.Department == departmentId
+                            ? (current.WardNumber ?? string.Empty)
+                            : string.Empty,
                     Name = row.Name,
                     Male = row.Sex ?? current.Male,
                     sAge = age,
@@ -517,10 +554,10 @@ namespace DailyReport.Services.Samson.Mart
                     IsUntochable = current.IsUntochable
                 };
 
-                if (!_patients.Update(draft, out var updateError))
+                if (!_patients.Update(draft, allowUnplaced: true, out var updateError))
                 {
                     skipped++;
-                    notes.Add($"«{row.Name}» не обновлён: {updateError}");
+                    issues.Add(new SamsonPatientIssue(row.Name, $"не обновлён: {updateError}"));
                     continue;
                 }
 
@@ -530,6 +567,16 @@ namespace DailyReport.Services.Samson.Mart
                 updated++;
             }
 
+            // Витрина — единственный источник истины: кого в её срезе нет, того
+            // на доске быть не должно. В глобальном цикле удаление делает
+            // RemovePatientsMissingFromSlice (после всех отделений), иначе перенос
+            // пациента между отделениями удалял бы запись до её переноса.
+            var deleted = deleteStale
+                ? RemoveStaleInDepartment(departmentId, incoming)
+                : 0;
+
+            _patientErrors.Set(departmentId, issues);
+
             return new SamsonWardImportResult
             {
                 Success = true,
@@ -538,9 +585,79 @@ namespace DailyReport.Services.Samson.Mart
                 SnapshotAt = slice.SnapshotAt,
                 Created = created,
                 Updated = updated,
+                Deleted = deleted,
                 Skipped = skipped,
-                Notes = notes
+                Notes = notes,
+                PatientIssues = issues
             };
+        }
+
+        /// <summary>
+        /// Удаляет пациентов отделения, которых нет в пришедшем наборе витрины.
+        /// Пациенты без <c>SamsonId</c> тоже удаляются: сопоставить их с витриной
+        /// невозможно, а она — единственный источник истины по составу пациентов.
+        /// </summary>
+        private int RemoveStaleInDepartment(
+            int departmentId,
+            IReadOnlyList<SamsonWardPatient> incoming)
+        {
+            var keep = incoming
+                .Where(r => r.PatientId > 0)
+                .Select(r => r.PatientId)
+                .ToHashSet();
+
+            var stale = _context.Patients
+                .Where(p => p.Department == departmentId)
+                .ToList()
+                .Where(p => p.SamsonId is not int samsonId || !keep.Contains(samsonId))
+                .ToList();
+
+            return RemovePatients(stale);
+        }
+
+        /// <summary>
+        /// Удаляет пациентов, которых нет в срезе витрины. Область — ТОЛЬКО отделения,
+        /// представленные в срезе (есть хотя бы одна строка): отделение, которого в
+        /// витрине нет вовсе, не трогаем, иначе сбой ETL вычистил бы доску целиком.
+        /// Вызывается глобальным обновлением ОДИН раз, после импорта всех отделений.
+        /// </summary>
+        public int RemovePatientsMissingFromSlice(SamsonMartSlice slice)
+        {
+            var covered = slice.Rows
+                .Select(r => SamsonDepartmentMap.ResolveOurDepartment(r.DepartmentId, r.DepartmentName))
+                .Where(id => id > 0)
+                .Distinct()
+                .ToArray();
+
+            if (covered.Length == 0)
+            {
+                return 0;
+            }
+
+            var keep = slice.Rows
+                .Where(r => r.PatientId > 0)
+                .Select(r => r.PatientId)
+                .ToHashSet();
+
+            var stale = _context.Patients
+                .Where(p => covered.Contains(p.Department))
+                .ToList()
+                .Where(p => p.SamsonId is not int samsonId || !keep.Contains(samsonId))
+                .ToList();
+
+            return RemovePatients(stale);
+        }
+
+        private int RemovePatients(IReadOnlyList<Patient> stale)
+        {
+            if (stale.Count == 0)
+            {
+                return 0;
+            }
+
+            _context.Patients.RemoveRange(stale);
+            _context.SaveChanges();
+            return stale.Count;
         }
 
         // ------------------------------------------------------------------

@@ -385,6 +385,18 @@ namespace DailyReport.Services.Samson.Mart
                 status: "discharged", statusAt: At(reportDate, 15, 20),
                 arrival: "new", departure: "home"));
 
+            // Пациенты без места: витрина не отдала палату. На доске они
+            // попадают в карточку «не распределено», оформленную по тем же
+            // правилам, что и обычная палата.
+            rows.Add(Row(dep4, dep4Name, snapshot, 930021, "Калинина Ольга Сергеевна", "Ж",
+                new DateOnly(1983, 4, 14), "", "J069", "ОРВИ",
+                new DateOnly(2026, 11, 12), Earlier(reportDate, snapshot),
+                transportability: "ambulatory"));
+            rows.Add(Row(dep4, dep4Name, snapshot, 930022, "Матвеев Игорь Петрович", "М",
+                new DateOnly(1969, 12, 8), "", "I10", "Гипертония II ст.",
+                new DateOnly(2026, 11, 13), Earlier(reportDate, snapshot),
+                transportability: "transportable"));
+
             return rows;
         }
 

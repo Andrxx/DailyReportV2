@@ -162,11 +162,12 @@ namespace DailyReport.Services.Samson.Refresh
         }
 
         /// <summary>
-        /// Импорт всех сопоставленных отделений ИЗ ОДНОГО среза. Отделения без
-        /// номера палаты (витрина МИАС) пропускаются: устойчивого id палаты в ней
-        /// нет, а <c>PatientService.Add</c> требует непустую палату.
+        /// Импорт всех сопоставленных отделений ИЗ ОДНОГО среза. Отделение сопоставляется
+        /// по числовому id витрины, а если его нет (реальная <c>fact_active_movement</c>
+        /// отдаёт только текст) — по <c>department_name</c>. Пациенты без палаты и с
+        /// несопоставленным местом тоже импортируются: доска покажет их отдельными блоками.
         /// </summary>
-        private (int Departments, int Created, int Updated, int Skipped, string Message) ImportAll(
+        private (int Departments, int Created, int Updated, int Deleted, int Skipped, string Message) ImportAll(
             SamsonMartSlice slice)
         {
             var departments = _context.Departments
@@ -179,23 +180,37 @@ namespace DailyReport.Services.Samson.Refresh
             var updated = 0;
             var skipped = 0;
 
+            // Отделения витрины, которых нет в нашей таблице соответствия
+            // (например «Приемно-диагностическое отделение»). Их пациенты
+            // НЕ импортируются, отделение не создаётся и не переименовывается —
+            // но пользователь должен видеть, что данные пропущены, а не потеряны.
+            var unmapped = slice.Rows
+                .Where(r => SamsonDepartmentMap.ResolveOurDepartment(r.DepartmentId, r.DepartmentName) == 0)
+                .Select(r => (r.DepartmentName ?? string.Empty).Trim())
+                .Where(name => name.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             foreach (var department in departments)
             {
-                if (!SamsonDepartmentMap.TryGetSamsonId(department.Id, out var samsonId))
+                var rowsForDepartment = slice.Rows
+                    .Where(r => SamsonDepartmentMap.ResolveOurDepartment(r.DepartmentId, r.DepartmentName) == department.Id)
+                    .ToList();
+
+                if (rowsForDepartment.Count == 0)
                 {
                     continue;
                 }
 
-                var hasWardRows = slice.Rows.Any(r =>
-                    r.DepartmentId == samsonId &&
-                    !string.IsNullOrWhiteSpace(r.WardNumber));
-
-                if (!hasWardRows)
-                {
-                    continue;
-                }
-
-                var result = _import.ImportWardPatientsFromSlice(slice, department.Id, department.Name);
+                var result = _import.ImportWardPatientsFromSlice(
+                    slice,
+                    department.Id,
+                    department.Name,
+                    // Удаление делается ОДИН раз после цикла: иначе пациент,
+                    // переведённый в другое отделение, был бы удалён в прежнем
+                    // отделении раньше, чем его перенесёт новое (и потерял бы
+                    // диету, финансирование и разрешения).
+                    deleteStale: false);
 
                 if (!result.Success)
                 {
@@ -209,15 +224,34 @@ namespace DailyReport.Services.Samson.Refresh
                 skipped += result.Skipped;
             }
 
+            // Витрина — единственный источник истины по составу пациентов:
+            // кого в её срезе нет, того удаляем. Область — только отделения,
+            // представленные в срезе (см. RemovePatientsMissingFromSlice).
+            var deleted = _import.RemovePatientsMissingFromSlice(slice);
+
             if (departmentsTouched == 0)
             {
-                return (0, 0, 0, skipped,
-                    "Витрина прочитана: изменений для палат нет.");
+                return (0, 0, 0, deleted, skipped,
+                    "Витрина прочитана: изменений для палат нет." + UnmappedSuffix(unmapped));
             }
 
-            return (departmentsTouched, created, updated, skipped,
+            return (departmentsTouched, created, updated, deleted, skipped,
                 $"Палаты обновлены по витрине: отделений {departmentsTouched}, " +
-                $"добавлено {created}, обновлено {updated}, пропущено {skipped}.");
+                $"добавлено {created}, обновлено {updated}, удалено {deleted}, " +
+                $"пропущено {skipped}." +
+                UnmappedSuffix(unmapped));
+        }
+
+        /// <summary>Хвост сообщения о подразделениях витрины, которых нет в таблице соответствия.</summary>
+        private static string UnmappedSuffix(IReadOnlyList<string> unmapped)
+        {
+            if (unmapped.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var names = string.Join(", ", unmapped.Select(name => $"«{name}»"));
+            return $" Не сопоставлены с отделениями и пропущены: {names}.";
         }
 
         /// <summary>

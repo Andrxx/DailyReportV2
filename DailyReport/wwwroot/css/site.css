@@ -1700,6 +1700,14 @@ html.dark {
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
+/* Карточка, созданная на лету: «не распределено» либо место витрины, которого
+   нет в справочнике палат. Оформлена теми же правилами, но пунктирной рамкой
+   показывает, что это не настоящая палата. */
+.samson-card--virtual {
+    border-style: dashed;
+    border-left-style: solid;
+}
+
 .samson-card--free {
     --samson-bg: #BFF8BF;
     --samson-edge: #12A512;
@@ -1870,7 +1878,8 @@ html.dark {
     width: 10.5rem;
 }
 
-.samson-col-diet {
+.samson-col-diet,
+.samson-col-funding {
     width: 9rem;
 }
 
@@ -1878,7 +1887,8 @@ html.dark {
     width: 19rem;
 }
 
-.samson-diet-cell .samson-diet {
+.samson-diet-cell .samson-diet,
+.samson-funding-cell .samson-funding {
     font-size: 0.8125rem;
     padding: 0.2rem 0.35rem;
 }
@@ -2126,7 +2136,9 @@ html.dark {
 
 .samson-dash-dep-free,
 .samson-dash-dep-closed,
-.samson-dash-dep-overflow {
+.samson-dash-dep-overflow,
+.samson-dash-dep-unplaced,
+.samson-dash-dep-unmapped {
     font-size: 0.75rem;
     white-space: nowrap;
 }
@@ -2143,12 +2155,28 @@ html.dark {
     color: #4F5945;
 }
 
+.samson-dash-dep-unplaced {
+    color: #7A3E00;
+}
+
+.samson-dash-dep-unmapped {
+    color: #6B2E8A;
+}
+
 .dark .samson-dash-dep-closed {
     color: hsl(30, 95%, 65%);
 }
 
 .dark .samson-dash-dep-overflow {
     color: #A1B18B;
+}
+
+.dark .samson-dash-dep-unplaced {
+    color: hsl(30, 90%, 68%);
+}
+
+.dark .samson-dash-dep-unmapped {
+    color: hsl(280, 60%, 76%);
 }
 
 .samson-dash-wards {
@@ -2832,7 +2860,7 @@ html.dark {
 }
 
 /* Обновление витрины по запросу (01.12.2026): единая полоса для страниц
-   «Места(Самсон)». Таймер один на процесс, здесь — только отображение. */
+   «Пациенты (Самсон)». Таймер один на процесс, здесь — только отображение. */
 .mart-refresh {
     display: flex;
     flex-wrap: wrap;
@@ -2872,6 +2900,40 @@ html.dark {
     font-size: 0.8125rem;
 }
 
+/* Несопоставленные пациенты витрины «Самсона» на доске отделения. Красный намеренно:
+   это не подсказка, а ошибка данных, которую надо разобрать с администратором МИС. */
+.samson-issues {
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid #E3A6AD;
+    border-left: 4px solid #B02A37;
+    border-radius: 0.5rem;
+    background: #FDECEE;
+    color: #8A1F2B;
+    font-size: 0.8125rem;
+}
+
+.samson-issues-title {
+    margin: 0 0 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.samson-issues-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding-left: 1.1rem;
+}
+
+.dark .samson-issues {
+    border-color: #7A2A33;
+    border-left-color: #FF8A8A;
+    background: #3A1519;
+    color: #FFB3B3;
+}
+
 /* Время фиксации данных витрины под названием отделения. Красное намеренно:
    показывает, насколько цифры могут быть не свежими (сводка на случай ЧС). */
 .mart-dept-time {
@@ -2893,4 +2955,120 @@ html.dark {
     flex-direction: column;
     align-items: center;
     gap: 0.1rem;
+}
+
+/* ==========================================================================
+   Печатные документы отделения («Лист посещения больных»).
+   Ряд кнопок стоит под доской «Пациенты (Самсон)», сам документ скрыт на экране и
+   показывается только при печати (wwwroot/js/visitprint.js). Форма рассчитана
+   на A4: одна таблица на всю ширину листа; браузер переносит её на следующий лист
+   и повторяет шапку.
+   ========================================================================== */
+
+.visit-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0 1rem 2rem;
+}
+
+.visit-sheet {
+    display: none;
+    color: #000000;
+}
+
+.visit-heading {
+    margin: 0 0 2mm;
+    text-align: center;
+}
+
+.visit-title {
+    font-size: 12pt;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.visit-department {
+    margin-top: 0.5mm;
+    font-size: 10pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    /* Название отделения в шапке листа — заглавными буквами и жирным
+       (решение пользователя 05.12.2026). Сами данные не меняются:
+       регистр поднимает только оформление. */
+    text-transform: uppercase;
+}
+
+/* Ширина листа: A4 210 мм минус поля 8 мм слева и справа = 194 мм.
+   Бокс 12 + возраст 16 + посещение 27 + выход 34 + пустая 20 = 109 мм,
+   остаток (~85 мм) — ФИО. */
+.visit-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 9pt;
+    line-height: 1.15;
+}
+
+/* Шапка повторяется на каждом листе при переносе длинной таблицы. */
+.visit-table thead {
+    display: table-header-group;
+}
+
+.visit-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.visit-table th,
+.visit-table td {
+    padding: 0.4mm 0.8mm;
+    border: 0.5pt solid #000000;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.visit-table thead th {
+    font-size: 8pt;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.1;
+    white-space: normal;
+}
+
+.visit-col-ward {
+    width: 12mm;
+}
+
+.visit-col-age {
+    width: 16mm;
+}
+
+.visit-col-visit {
+    width: 27mm;
+}
+
+.visit-col-leave {
+    width: 34mm;
+}
+
+.visit-col-mark {
+    width: 20mm;
+}
+
+.visit-ward {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.visit-age {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.visit-access {
+    text-align: center;
+    white-space: nowrap;
 }

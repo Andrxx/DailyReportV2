@@ -3,8 +3,9 @@
 @using DailyReport.Models.WardsModels
 @using DailyReport.Services.Documents
 @using DailyReport.Services.Places
+@using DailyReport.Services.Wards
 
-<PageTitle>Места(Самсон)</PageTitle>
+<PageTitle>Пациенты (Самсон)</PageTitle>
 
 @* Незаполненная диета: уход со страницы — только через НЕ блокирующее подтверждение
    («уйти без заполнения» / «остаться»). Внешний уход/перезагрузка — штатное
@@ -13,7 +14,7 @@
                 OnBeforeInternalNavigation="OnInternalNavigation" />
 
 <div class="max-w-[108rem] px-4 py-6">
-    <p class="mb-2 text-sm"><a href="@WardRoutes.SamsonIndex" class="fluent-link">&larr; Места(Самсон)</a></p>
+    <p class="mb-2 text-sm"><a href="@WardRoutes.SamsonIndex" class="fluent-link">&larr; Пациенты (Самсон)</a></p>
 
     @if (Department is null)
     {
@@ -25,7 +26,7 @@
     else
     {
         <div class="samson-title">
-            <h1 class="page-title">Размещение: @Department.Name</h1>
+            <h1 class="page-title">Пациенты: @Department.Name</h1>
             <span class="samson-badge">Данные из МИС</span>
         </div>
         <MartDepartmentTime DepartmentId="DepartmentId" />
@@ -33,7 +34,7 @@
         @if (!IsWardDepartment)
         {
             <div class="mt-4 rounded-card border border-stroke bg-neutral-layer-2 p-6 text-center text-foreground-3 shadow-card">
-                Отделение не участвует в размещении по палатам. Включите для него флаг «Палаты»
+                Отделение не участвует в размещении по боксам. Включите для него флаг «Палаты»
                 на <a href="/admin/departments" class="fluent-link">странице отделений</a>.
             </div>
         }
@@ -47,15 +48,15 @@
             }
 
             @* Пациенты отделения берутся из витрины «Самсона». Флаги пациента в МИС
-               не передаются — остаются нашими, как и флаг «закрыта» у палаты.
+               не передаются — остаются нашими, как и флаг «закрыт» у бокса.
                Обновление идёт через ОДИН глобальный таймер: не чаще раза в 30 секунд
                на всю больницу, независимо от числа открытых страниц и пользователей. *@
             <MartRefreshBar OnRefreshed="ReloadBoard" />
 
-            @if (Cards.Count == 0)
+            @if (Cards.Count == 0 && VirtualCards.Count == 0)
             {
                 <div class="mt-4 rounded-card border border-stroke bg-neutral-layer-2 p-6 text-center text-foreground-3 shadow-card">
-                    Палат пока нет. Добавьте палаты в
+                    Боксов пока нет. Добавьте боксы в
                     <a href="/wards/@DepartmentId" class="fluent-link">администрировании палат</a>.
                 </div>
             }
@@ -65,24 +66,28 @@
                     <div class="samson-total"><span class="samson-total-label">Мест</span><span class="samson-total-value">@BedsTotal</span></div>
                     <div class="samson-total"><span class="samson-total-label">Занято</span><span class="samson-total-value">@OccupiedTotal</span></div>
                     <div class="samson-total"><span class="samson-total-label">Свободно</span><span class="samson-total-value">@FreeTotal</span></div>
-                    <div class="samson-total"><span class="samson-total-label">Закрыто палат</span><span class="samson-total-value">@ClosedWards</span></div>
+                    <div class="samson-total"><span class="samson-total-label">Закрыто боксов</span><span class="samson-total-value">@ClosedWards</span></div>
                 </div>
 
                 <div class="samson-legend">
-                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--free"></span>свободна</span>
-                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--partial"></span>частично занята</span>
-                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--full"></span>заполнена</span>
-                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--overflow"></span>переполнена</span>
-                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--closed"></span>закрыта</span>
+                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--free"></span>свободен</span>
+                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--partial"></span>частично занят</span>
+                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--full"></span>заполнен</span>
+                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--overflow"></span>переполнен</span>
+                    <span class="samson-legend-item"><span class="samson-legend-dot samson-card--closed"></span>закрыт</span>
                 </div>
 
+                @* Обычные боксы, затем карточки, созданные на лету: «не распределено»
+                   и места витрины, которых нет в справочнике боксов. Виртуальные карточки
+                   строятся только из пациентов, поэтому пустыми не показываются. *@
                 <div class="samson-cards">
-                    @foreach (var card in Cards)
+                    @foreach (var card in Cards.Concat(VirtualCards))
                     {
-                        <section class="samson-card @card.StatusClass" data-drop-ward="@card.Ward.Number">
+                        <section class="samson-card @card.StatusClass @(card.IsVirtual ? "samson-card--virtual" : null)"
+                                 data-drop-ward="@(card.IsVirtual ? null : card.Ward.Number)">
                             <header class="samson-head">
                                 <div class="samson-head-main">
-                                    <h2 class="samson-ward">Палата @card.Ward.Number</h2>
+                                    <h2 class="samson-ward">@card.Title</h2>
                                     <span class="samson-status">
                                         @if (card.Status == SamsonPlaceStatus.Closed)
                                         {
@@ -96,16 +101,24 @@
                                 </div>
 
                                 <div class="samson-meta">
-                                    <span class="samson-count">@card.Patients.Count / @card.Ward.Capacity</span>
-                                    <span class="samson-progress" role="img" aria-label="Занято @card.Percent%">
-                                        <span style="width: @(card.Percent)%"></span>
-                                    </span>
-                                    <span class="samson-free-count">свободно: @card.FreeSlots</span>
-                                    <label class="samson-closed">
-                                        <input type="checkbox" class="place-switch" checked="@(!card.Ward.CanPut)"
-                                               @onchange="_ => ToggleClosed(card)" />
-                                        <span>закрыта</span>
-                                    </label>
+                                    @if (card.IsVirtual)
+                                    {
+                                        <span class="samson-count">@card.Patients.Count</span>
+                                        <span class="samson-free-count">@card.VirtualNote</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="samson-count">@card.Patients.Count / @card.Ward.Capacity</span>
+                                        <span class="samson-progress" role="img" aria-label="Занято @card.Percent%">
+                                            <span style="width: @(card.Percent)%"></span>
+                                        </span>
+                                        <span class="samson-free-count">свободно: @card.FreeSlots</span>
+                                        <label class="samson-closed">
+                                            <input type="checkbox" class="place-switch" checked="@(!card.Ward.CanPut)"
+                                                   @onchange="_ => ToggleClosed(card)" />
+                                            <span>закрыт</span>
+                                        </label>
+                                    }
                                 </div>
                             </header>
 
@@ -126,6 +139,7 @@
                                                 <th>Диагноз</th>
                                                 <th class="samson-col-date">Дата госпитализации</th>
                                                 <th class="samson-col-diet">Диета</th>
+                                                <th class="samson-col-funding">Финансирование</th>
                                                 <th class="samson-col-access">Разрешения</th>
                                             </tr>
                                         </thead>
@@ -138,43 +152,16 @@
                                                 {
                                                     <tr class="samson-free-row">
                                                         <td class="samson-num" data-label="№">@(i + 1)</td>
-                                                        <td colspan="7" class="samson-free" data-label="Место">свободно</td>
+                                                        <td colspan="8" class="samson-free" data-label="Место">свободно</td>
                                                     </tr>
                                                 }
                                                 else
                                                 {
-                                                    <tr class="samson-row" data-patient-row="@patient.Id">
-                                                        <td class="samson-num" data-label="№">
-                                                            <div class="place-drag-handle samson-drag" draggable="true" data-patient-id="@patient.Id"
-                                                                 title="Перетащите, чтобы перенести пациента в другую палату">
-                                                                <span>@(i + 1)</span>
-                                                            </div>
-                                                        </td>
-                                                        <td data-label="ФИО" class="samson-name">@patient.Name</td>
-                                                        <td data-label="Возраст">@patient.sAge</td>
-                                                        <td data-label="Пол">@patient.Male</td>
-                                                        <td data-label="Диагноз">@(string.IsNullOrWhiteSpace(patient.MkbCode) ? patient.Diagnos : $"{patient.MkbCode} {patient.Diagnos}")</td>
-                                                        <td data-label="Дата госпитализации" class="samson-date">@patient.HospitalisationDate.ToString("dd.MM.yyyy")</td>
-                                                        <td data-label="Диета" class="samson-diet-cell">
-                                                            <select class="fluent-input samson-diet"
-                                                                    value="@(patient.Diet?.ToString() ?? string.Empty)"
-                                                                    @onchange="e => SetDiet(patient.Id, e)">
-                                                                <option value="">— не назначен —</option>
-                                                                @for (var diet = MenuDocumentService.MinDiet; diet <= MenuDocumentService.MaxDiet; diet++)
-                                                                {
-                                                                    <option value="@diet">Стол @diet</option>
-                                                                }
-                                                            </select>
-                                                        </td>
-                                                        <td data-label="Разрешения">
-                                                            <div class="samson-flags">
-                                                                <label class="samson-flag"><input type="checkbox" class="samson-access-leave"
-                                                                        checked="@patient.CanLeave" @onchange="e => SetAccess(patient.Id, PatientAccess.Leave, e)" /> разрешён выход</label>
-                                                                <label class="samson-flag"><input type="checkbox" class="samson-access-visit"
-                                                                        checked="@patient.CanVisit" @onchange="e => SetAccess(patient.Id, PatientAccess.Visit, e)" /> разрешено посещение</label>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
+                                                    <SamsonPatientRow Patient="patient" Index="@(i + 1)"
+                                                                      Diagnosis="@DiagnosisOf(patient)"
+                                                                      OnDietChanged="SetDiet"
+                                                                      OnFundingChanged="SetFundingType"
+                                                                      OnAccessChanged="SetAccess" />
                                                 }
                                             }
                                         </tbody>
@@ -184,7 +171,86 @@
                         </section>
                     }
                 </div>
+
+                @* Несопоставленные пациенты витрины: импорт по ФИО НЕ подставляет, поэтому
+                   такие строки не попали на доску и ждут решения с администратором МИС.
+                   Список в памяти последнего импорта, а не в БД. *@
+                @if (PatientIssues.Count > 0)
+                {
+                    <div class="samson-issues" id="samson-patient-issues">
+                        <h3 class="samson-issues-title">
+                            Не сопоставлены с витриной «Самсона»: @PatientIssues.Count
+                        </h3>
+                        <ul class="samson-issues-list">
+                            @foreach (var issue in PatientIssues)
+                            {
+                                <li><strong>@issue.Name</strong> — @issue.Text</li>
+                            }
+                        </ul>
+                    </div>
+                }
             }
         }
     }
 </div>
+
+@if (Department is not null && IsWardDepartment)
+{
+    @* Печатные документы отделения. Сейчас работает только «Лист посещения»;
+       остальные кнопки стоят неактивными, чтобы ряд был виден целиком и новые
+       документы вставали на своё место без переделки вёрстки. *@
+    <div class="visit-bar report-no-print">
+        <button type="button" class="fluent-btn-accent" @onclick="PrintVisitSheet">Лист посещения</button>
+        @foreach (var title in PendingDocuments)
+        {
+            <button type="button" class="fluent-btn-standard" disabled title="Документ в разработке">@title</button>
+        }
+    </div>
+
+    @* Документ скрыт на экране и показывается только в режиме печати
+       (wwwroot/js/visitprint.js). Разметка лежит рядом с доской, чтобы данные
+       брались из тех же пациентов, что видны на экране. *@
+    <div class="visit-sheet" id="visit-print" aria-hidden="true">
+        <div class="visit-heading">
+            <div class="visit-title">Лист посещения больных на @VisitDateText</div>
+            <div class="visit-department">@Department!.Name</div>
+        </div>
+
+        @* Одна таблица на всю ширину листа: в каждом боксе столько строк, сколько
+           мест, свободные места остаются пустыми. Браузер переносит таблицу на
+           следующий лист и повторяет шапку (thead). *@
+        <table class="visit-table">
+            <colgroup>
+                <col class="visit-col-ward" />
+                <col class="visit-col-name" />
+                <col class="visit-col-age" />
+                <col class="visit-col-visit" />
+                <col class="visit-col-leave" />
+                <col class="visit-col-mark" />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>Бокс</th>
+                    <th>ФИО</th>
+                    <th>Возраст</th>
+                    <th>Посещение</th>
+                    <th>Выход за территорию</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in VisitRows)
+                {
+                    <tr class="@(row.IsEmpty ? "visit-row-empty" : null)">
+                        <td class="visit-ward">@row.Ward</td>
+                        <td class="visit-name">@row.Name</td>
+                        <td class="visit-age">@row.Age</td>
+                        <td class="visit-access">@row.Visit</td>
+                        <td class="visit-access">@row.Leave</td>
+                        <td class="visit-mark"></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

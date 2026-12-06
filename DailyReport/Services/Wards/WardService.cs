@@ -90,10 +90,41 @@ namespace DailyReport.Services.Wards
 
                 departmentWards.Sort(WardOrder);
 
+                // Пациенты вне палат: без места вообще и с местом, которого нет в
+                // справочнике (бокс МИС). На доске они в отдельных карточках,
+                // созданных на лету; на сводке показываем их счётчиками, чтобы они
+                // не пропадали молча. В занятость палат эти пациенты не входят —
+                // места у них нет.
+                var departmentPatients = patients
+                    .Where(p => p.Department == department.Id)
+                    .ToList();
+
+                var knownWardNumbers = new HashSet<string>(
+                    departmentWards.Select(w => (w.Number ?? string.Empty).Trim()),
+                    StringComparer.OrdinalIgnoreCase);
+
+                var unplaced = 0;
+                var unmapped = 0;
+
+                foreach (var patient in departmentPatients)
+                {
+                    var number = (patient.WardNumber ?? string.Empty).Trim();
+                    if (number.Length == 0)
+                    {
+                        unplaced++;
+                    }
+                    else if (!knownWardNumbers.Contains(number))
+                    {
+                        unmapped++;
+                    }
+                }
+
                 board.Departments.Add(new WardBoardDepartment
                 {
                     Id = department.Id,
                     Name = department.Name ?? string.Empty,
+                    Unplaced = unplaced,
+                    Unmapped = unmapped,
                     Wards = departmentWards.Select(ward =>
                     {
                         patientsByWard.TryGetValue(WardKey(ward.Department, ward.Number), out var wardPatients);
@@ -109,6 +140,7 @@ namespace DailyReport.Services.Wards
                                     Male = patient.Male,
                                     AgeText = PatientAge.Format(patient),
                                     MkbCode = patient.MkbCode ?? string.Empty,
+                                    Diagnos = patient.Diagnos ?? string.Empty,
                                     HospitalisationDate = patient.HospitalisationDate,
                                     HasRash = patient.HasRash,
                                     HasCareRisk = patient.HasCareRisk,
