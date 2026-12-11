@@ -1,4 +1,5 @@
 using DailyReport.Models.PersonelFolder;
+using DailyReport.Models.WardsModels;
 using DailyReport.Services.Documents;
 using DailyReport.Services.Personnel;
 using DailyReport.Services.Reports;
@@ -9,13 +10,13 @@ using Microsoft.JSInterop;
 namespace DailyReport.Components.Pages.Documents
 {
     /// <summary>
-    /// Порционник: палаты отделения с пациентами, столы по Певзнеру и дежурная м/с.
+    /// Порционник: палаты отделения с пациентами, диеты из набора бланка и дежурная м/с.
     ///
     /// Правила документа:
-    /// - стол — поле пациента в БД (<c>Patients.Diet</c>), в форме палат не редактируется;
-    /// - сохранение и печать выполняются только когда стол назначен всем пациентам и
+    /// - диета — поле пациента в БД (<c>Patients.Diet</c>), в форме палат не редактируется;
+    /// - сохранение и печать выполняются только когда диета назначена всем пациентам и
     ///   выбрана дежурная медсестра; иначе показывается предупреждение, ничего не пишется;
-    /// - «Печать» сначала сохраняет столы и только потом открывает печать браузера;
+    /// - «Печать» сначала сохраняет диеты и только потом открывает печать браузера;
     /// - медсестра подставляется из сводки отделения за те же отчётные сутки, её выбор
     ///   в документе сводку НЕ меняет (хранится в состоянии документа).
     /// </summary>
@@ -74,14 +75,10 @@ namespace DailyReport.Components.Pages.Documents
             DutyNurse = report?.dutyNurse ?? string.Empty;
         }
 
-        /// <summary>Выбор стола: пустое значение — стол не назначен.</summary>
+        /// <summary>Выбор диеты: пустое значение — диета не назначена.</summary>
         private void SetDiet(MenuPatient patient, string? value)
         {
-            patient.Diet = int.TryParse(value, out var diet)
-                && diet >= MenuDocumentService.MinDiet
-                && diet <= MenuDocumentService.MaxDiet
-                    ? diet
-                    : null;
+            patient.Diet = PatientDietCatalog.TryParse(value, out var diet) ? diet : null;
 
             ErrorMessage = null;
             SuccessMessage = null;
@@ -143,7 +140,7 @@ namespace DailyReport.Components.Pages.Documents
             var missing = Document.MissingDietCount;
             if (missing > 0)
             {
-                message = $"Стол не указан у {missing} пациент(ов). Заполните столы у всех пациентов — иначе сохранение и печать не выполняются.";
+                message = $"Диета не указана у {missing} пациент(ов). Заполните диеты у всех пациентов — иначе сохранение и печать не выполняются.";
                 return false;
             }
 
@@ -183,7 +180,7 @@ namespace DailyReport.Components.Pages.Documents
 
                 if (showSuccess)
                 {
-                    SuccessMessage = "Столы сохранены.";
+                    SuccessMessage = "Диеты сохранены.";
                 }
 
                 return true;

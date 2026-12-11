@@ -1,5 +1,6 @@
 using DailyReport.Models;
 using DailyReport.Models.WardsModels;
+using DailyReport.Services.PatientStatuses;
 using Microsoft.EntityFrameworkCore;
 
 namespace DailyReport.Services.Wards
@@ -14,6 +15,10 @@ namespace DailyReport.Services.Wards
     /// - CRUD возвращает <c>bool/out error</c> для показа сообщений в UI, как в <see cref="WardService"/>;
     /// - <c>Age</c>/<c>AgeMonts</c>/<c>IsDisodered</c> при правке НЕ трогаем: в форме они
     ///   не показываются и не редактируются, остаются как есть в записи;
+    /// - <c>HasCaregiver</c> приходит из витрины и меняется отдельным методом: форма
+    ///   палат о нём не знает;
+    /// - набор статусов (<c>StatusCodes</c>) меняется отдельным методом и импортом;
+    ///   форма палат его не затирает;
     /// - отслеживаемый <c>FirstOrDefault</c> + правка полей (конвенция сервисов V2), без
     ///   прикрепления копий через <c>Update</c>.
     ///
@@ -23,10 +28,12 @@ namespace DailyReport.Services.Wards
     public class PatientService
     {
         private readonly ApplicationContext _context;
+        private readonly PatientStatusCatalog _statuses;
 
-        public PatientService(ApplicationContext context)
+        public PatientService(ApplicationContext context, PatientStatusCatalog statuses)
         {
             _context = context;
+            _statuses = statuses;
         }
 
         /// <summary>Пациенты отделения: сортировка по номеру палаты, затем по Id (как в V1).</summary>
@@ -58,7 +65,7 @@ namespace DailyReport.Services.Wards
         /// <summary>
         /// Оформление пациента в палату. Проверяются ФИО, номер палаты, отделение,
         /// дата попадания и наличие самой палаты в отделении.
-        /// <paramref name="allowUnplaced"/> — для импорта из витрины «Самсона»: пациент
+        /// <paramref name="allowUnplaced"/> — для импорта из витрины МИАС: пациент
         /// может быть без палаты (витрина не отдала место), тогда номер палаты не
         /// требуется и наличие палаты не проверяется. Ручная форма флаг не передаёт.
         /// </summary>
@@ -77,7 +84,7 @@ namespace DailyReport.Services.Wards
             patient.Name = patient.Name.Trim();
             patient.WardNumber = (patient.WardNumber ?? string.Empty).Trim();
 
-            // Импорт из витрины «Самсона» (allowUnplaced) кладёт пациента как есть:
+            // Импорт из витрины МИАС (allowUnplaced) кладёт пациента как есть:
             // витрина может отдать бокс МИС («Бокс 777»), которого нет в нашем
             // справочнике палат. Такой пациент не отклоняется — на доске он попадает
             // в блок «не сопоставленные с Самсоном». Ручная форма флаг не передаёт.
@@ -96,9 +103,9 @@ namespace DailyReport.Services.Wards
 
         /// <summary>
         /// Правка пациента. <c>Age</c>/<c>AgeMonts</c>/<c>IsDisodered</c>/<c>Diet</c>/
-        /// <c>FundingType</c>/<c>CanLeave</c>/<c>CanVisit</c> сохраняются исходными —
-        /// форма палат их не редактирует (стол, финансирование и разрешения меняются
-        /// отдельными методами).
+        /// <c>FundingType</c>/<c>HasCaregiver</c>/<c>StatusCodes</c>/<c>CanLeave</c>/
+        /// <c>CanVisit</c> сохраняются исходными — форма палат их не редактирует (диета,
+        /// финансирование, уход, статусы и разрешения меняются отдельными методами).
         /// </summary>
         public bool Update(Patient patient, out string error)
             => Update(patient, allowUnplaced: false, out error);
@@ -151,19 +158,19 @@ namespace DailyReport.Services.Wards
         }
 
         /// <summary>
-        /// Назначение стола (диеты) пациенту. Отдельный метод специально: форма палат о столе
-        /// не знает и передаёт в <see cref="Update"/> объект без него, поэтому <c>Diet</c>
-        /// в <see cref="Update"/> НЕ пишется (иначе сохранение формы затирало бы стол).
-        /// <c>null</c> — стол не назначен; допустимый диапазон 1–15 проверяет документ,
-        /// здесь отклоняются только отрицательные значения.
+        /// Назначение диеты пациенту. Отдельный метод специально: форма палат о диете
+        /// не знает и передаёт в <see cref="Update"/> объект без неё, поэтому <c>Diet</c>
+        /// в <see cref="Update"/> НЕ пишется (иначе сохранение формы затирало бы диету).
+        /// <c>null</c> — диета не назначена; значение проверяется по
+        /// <see cref="PatientDietCatalog"/>.
         /// </summary>
-        public bool SetDiet(int patientId, int? diet, out string error)
+        public bool SetDiet(int patientId, PatientDiet? diet, out string error)
         {
             error = string.Empty;
 
-            if (diet is <= 0)
+            if (diet is { } value && !Enum.IsDefined(value))
             {
-                error = "Стол должен быть положительным числом.";
+                error = "Неизвестная диета.";
                 return false;
             }
 
@@ -213,6 +220,92 @@ namespace DailyReport.Services.Wards
             }
 
             stored.FundingType = fundingType;
+            _context.SaveChanges();
+            return true;
+        }
+
+        /// <summary>
+        /// Набор статусов пациента (коды из секции <c>PatientStatuses</c>). Отдельный
+        /// метод по той же причине, что и <see cref="SetDiet"/>: форма палат о поле
+        /// не знает и не должна затирать его при сохранении. Пустой набор — статусов нет.
+        /// Неизвестный код отклоняется, чтобы в БД не попадали опечатки.
+        /// </summary>
+        public bool SetStatuses(
+            int patientId,
+            IEnumerable<string>? codes,
+            out string error)
+        {
+            error = string.Empty;
+
+            if (!_statuses.TryNormalizeSelection(codes, out var normalized, out var unknownCode))
+            {
+                error = $"Неизвестный статус пациента: «{unknownCode}».";
+                return false;
+            }
+
+            var stored = _context.Patients.FirstOrDefault(p => p.Id == patientId);
+            if (stored is null)
+            {
+                error = "Пациент не найден.";
+                return false;
+            }
+
+            if (stored.StatusCodes.SequenceEqual(normalized, StringComparer.Ordinal))
+            {
+                return true;
+            }
+
+            stored.StatusCodes = normalized;
+            _context.SaveChanges();
+            return true;
+        }
+
+        /// <summary>
+        /// Статусы из витрины МИАС: витринные коды заменяются присланными,
+        /// ручные (уход, военный, инвалид) сохраняются. <c>null</c> — витрина статусов
+        /// не отдала, ничего не меняем. Так снятый в витрине статус корректно снимается,
+        /// а ручные пометки не теряются.
+        /// </summary>
+        public bool ImportStatuses(int patientId, IEnumerable<string>? vitrinaCodes)
+        {
+            if (vitrinaCodes is null)
+            {
+                return true;
+            }
+
+            var stored = _context.Patients.FirstOrDefault(p => p.Id == patientId);
+            if (stored is null)
+            {
+                return false;
+            }
+
+            var merged = _statuses.MergeForImport(stored.StatusCodes, vitrinaCodes);
+            if (stored.StatusCodes.SequenceEqual(merged, StringComparer.Ordinal))
+            {
+                return true;
+            }
+
+            stored.StatusCodes = merged;
+            _context.SaveChanges();
+            return true;
+        }
+
+        /// <summary>
+        /// Признак ухаживающего (<c>needs_care</c> в витрине МИАС). Порционник
+        /// учитывает его ребёнку младше 4 лет автоматически, а с 4 лет — только вместе
+        /// со статусом с эффектом <c>Caregiver</c> («нуждается в уходе»).
+        /// Отдельный метод по той же причине, что и <see cref="SetDiet"/>: форма палат
+        /// о поле не знает и не должна затирать его при сохранении.
+        /// </summary>
+        public bool SetHasCaregiver(int patientId, bool hasCaregiver)
+        {
+            var stored = _context.Patients.FirstOrDefault(p => p.Id == patientId);
+            if (stored is null || stored.HasCaregiver == hasCaregiver)
+            {
+                return stored is not null;
+            }
+
+            stored.HasCaregiver = hasCaregiver;
             _context.SaveChanges();
             return true;
         }

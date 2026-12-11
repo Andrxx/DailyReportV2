@@ -1,0 +1,47 @@
+# Шаблон systemd-юнита для DailyReport (Linux, .NET 10).
+#
+# Используется, если приложение ещё не оформлено как служба.
+# Скопируйте в /etc/systemd/system/dailyreport.service, поправьте пути
+# и имя пользователя, затем:
+#   systemctl daemon-reload
+#   systemctl enable --now dailyreport
+#
+# Секреты в unit НЕ прописывать: они лежат в /etc/dailyreport/dailyreport.env
+# (root:root 0600) и подключаются строкой EnvironmentFile.
+
+[Unit]
+Description=DailyReport (Blazor Server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dailyreport
+Group=dailyreport
+WorkingDirectory=/opt/dailyreport
+
+# Окружение приложения (не секреты).
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5199
+Environment=TZ=Europe/Moscow
+
+# Секреты: строка подключения к витрине и пароль прошлых суток.
+EnvironmentFile=/etc/dailyreport/dailyreport.env
+
+ExecStart=/usr/bin/dotnet /opt/dailyreport/DailyReport.dll
+Restart=always
+RestartSec=5
+
+# Приложение работает с SQLite в режиме WAL: один экземпляр, без параллельных
+# запусков. Корректное завершение по SIGINT/SIGTERM.
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+# Минимальные права: писать нужно только в свой каталог с БД.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

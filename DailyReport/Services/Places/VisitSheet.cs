@@ -34,8 +34,14 @@ public static class VisitSheetBuilder
     /// <summary>
     /// Особый бокс: есть почти во всех отделениях, показан на экране, но в печатные
     /// формы автоматически НЕ попадает. Для каждого нового документа включать его
-    /// или нет — отдельное решение пользователя. В «Лист посещения» не входит
-    /// ни сам бокс, ни его пациенты (решение 06.12.2026).
+    /// или нет — отдельное решение пользователя. В «Лист посещения» и «Список
+    /// пациентов» не входит ни сам бокс, ни его пациенты (решения 06.12.2026
+    /// и 11.12.2026).
+    ///
+    /// Смысл бокса 777: в нём числятся пациенты, на которых заведены истории
+    /// болезни, но физически в стационаре их нет. В документальном учёте они есть
+    /// (например, в порционнике для буфета), а в фактическом — нет. «Список
+    /// пациентов» — лист фактического учёта, поэтому этот бокс в нём не печатается.
     /// </summary>
     public const string SpecialWardNumber = "777";
 
@@ -140,7 +146,7 @@ public static class VisitSheetBuilder
     /// Номер бокса без служебного префикса «бокс»/«палата» (витрина отдаёт
     /// уже число, но старые/ручные записи могут содержать «Бокс 12»).
     /// </summary>
-    private static string NormalizeWardNumber(string? wardNumber)
+    internal static string NormalizeWardNumber(string? wardNumber)
     {
         var text = (wardNumber ?? string.Empty).Trim();
 
@@ -210,9 +216,10 @@ public static class VisitSheetBuilder
 
     /// <summary>
     /// Ключ порядка: 0 — числовые боксы по возрастанию числа, 1 — именованные
-    /// по алфавиту, 2 — пациенты без места в самом конце.
+    /// по алфавиту, 2 — пациенты без места в самом конце. Общий для печатных
+    /// документов отделения.
     /// </summary>
-    private static (int Group, int Number, string Text) WardSort(string? wardNumber)
+    internal static (int Group, int Number, string Text) WardSort(string? wardNumber)
     {
         var text = NormalizeWardNumber(wardNumber);
 

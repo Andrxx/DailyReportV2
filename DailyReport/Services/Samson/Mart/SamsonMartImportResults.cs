@@ -1,7 +1,7 @@
 namespace DailyReport.Services.Samson.Mart
 {
     /// <summary>
-    /// Итог импорта сводки отделения из витрины «Самсона».
+    /// Итог импорта сводки отделения из витрины МИАС.
     /// Отдельный класс от <see cref="SamsonImportResult"/>: там сообщение говорит
     /// «из МИС» и нет времени фиксации данных, которое для витрины обязательно.
     /// </summary>
@@ -38,7 +38,7 @@ namespace DailyReport.Services.Samson.Mart
                 }
 
                 var message = $"Сводка отделения «{DepartmentName}» {(Created ? "создана" : "обновлена")} " +
-                              $"по витрине «Самсона» за {ReportDate:dd.MM.yyyy}.";
+                              $"по витрине МИАС за {ReportDate:dd.MM.yyyy}.";
 
                 if (SnapshotAt is DateTimeOffset snapshot)
                 {
@@ -102,7 +102,7 @@ namespace DailyReport.Services.Samson.Mart
                     ? $"Пожарная сводка за {ReportDate:dd.MM.yyyy}: " +
                       $"создано {Created}, обновлено {Updated}, пропущено {Skipped}."
                     : $"Подразделение «{DepartmentName}»: численность " +
-                      $"{(Created > 0 ? "создана" : "обновлена")} по витрине «Самсона» " +
+                      $"{(Created > 0 ? "создана" : "обновлена")} по витрине МИАС " +
                       $"за {ReportDate:dd.MM.yyyy}.";
 
                 if (SnapshotAt is DateTimeOffset snapshot)
@@ -173,7 +173,7 @@ namespace DailyReport.Services.Samson.Mart
                     return Error ?? "Не удалось загрузить пациентов из «Самсона».";
                 }
 
-                var message = $"Пациенты отделения «{DepartmentName}» по витрине «Самсона»: " +
+                var message = $"Пациенты отделения «{DepartmentName}» по витрине МИАС: " +
                               $"добавлено {Created}, обновлено {Updated}, удалено {Deleted}, пропущено {Skipped}.";
 
                 if (SnapshotAt is DateTimeOffset snapshot)

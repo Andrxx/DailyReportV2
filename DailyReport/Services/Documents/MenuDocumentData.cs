@@ -1,7 +1,9 @@
+using DailyReport.Models.WardsModels;
+
 namespace DailyReport.Services.Documents;
 
 /// <summary>
-/// Данные порционника на текущий момент: палаты с пациентами и их столы.
+/// Данные порционника на текущий момент: палаты с пациентами и их диеты.
 /// Снимок строится из фактов палат (<c>Wards</c>/<c>Patients</c>), а не из сводки.
 /// </summary>
 public sealed class MenuDocumentData
@@ -17,7 +19,7 @@ public sealed class MenuDocumentData
 
     public int PatientCount => Wards.Sum(w => w.Patients.Count);
 
-    /// <summary>Сколько пациентов без стола — это блокирует сохранение и печать.</summary>
+    /// <summary>Сколько пациентов без диеты — это блокирует сохранение и печать.</summary>
     public int MissingDietCount => Wards.Sum(w => w.Patients.Count(p => p.Diet is null));
 }
 
@@ -38,6 +40,6 @@ public sealed class MenuPatient
 
     public string Diagnosis { get; init; } = string.Empty;
 
-    /// <summary>Стол по Певзнеру (1–15). <c>null</c> — стол не назначен.</summary>
-    public int? Diet { get; set; }
+    /// <summary>Диета из набора порционника. <c>null</c> — диета не назначена.</summary>
+    public PatientDiet? Diet { get; set; }
 }

@@ -1,5 +1,8 @@
 @using DailyReport.Models.WardsModels
-@using DailyReport.Services.Documents
+@using DailyReport.Services.PatientStatuses
+@using DailyReport.Services.Places
+@using DailyReport.Services.Reports
+@inject PatientStatusCatalog Statuses
 
 @* Строка пациента доски «Пациенты (Самсон)»: одна и та же разметка у боксов, у блока
    «не распределённые по боксам» и у блока «в боксах, не сопоставленных с Самсоном».
@@ -11,24 +14,34 @@
             <span>@Index</span>
         </div>
     </td>
-    <td data-label="ФИО" class="samson-name">@Patient.Name</td>
+    <td data-label="ФИО" class="samson-name">
+        @Patient.Name
+        @if (ShowsCareBadge)
+        {
+            <span class="samson-care-badge" title="Ухаживающий: до 4 лет или статус «нуждается в уходе» — в порционник добавляется порция ОВД">уход</span>
+        }
+    </td>
     <td data-label="Возраст">@Patient.sAge</td>
     <td data-label="Пол">@Patient.Male</td>
     <td data-label="Диагноз">@Diagnosis</td>
     <td data-label="Дата госпитализации" class="samson-date">@Patient.HospitalisationDate.ToString("dd.MM.yyyy")</td>
     <td data-label="Диета" class="samson-diet-cell">
-        <select class="fluent-input samson-diet"
-                value="@(Patient.Diet?.ToString() ?? string.Empty)"
+        <select class="fluent-input samson-diet @(Patient.Diet is null ? "samson-field-missing" : null)"
+                aria-invalid="@(Patient.Diet is null ? "true" : null)"
+                title="@(Patient.Diet is null ? "Диета не назначена — без неё порционник не напечатать" : null)"
+                value="@(Patient.Diet is { } current ? ((int)current).ToString() : string.Empty)"
                 @onchange="OnDietChangedAsync">
             <option value="">— не назначен —</option>
-            @for (var diet = MenuDocumentService.MinDiet; diet <= MenuDocumentService.MaxDiet; diet++)
+            @foreach (var diet in PatientDietCatalog.All)
             {
-                <option value="@diet">Стол @diet</option>
+                <option value="@((int)diet)">@PatientDietCatalog.Label(diet)</option>
             }
         </select>
     </td>
     <td data-label="Финансирование" class="samson-funding-cell">
-        <select class="fluent-input samson-funding"
+        <select class="fluent-input samson-funding @(Patient.FundingType is null ? "samson-field-missing" : null)"
+                aria-invalid="@(Patient.FundingType is null ? "true" : null)"
+                title="@(Patient.FundingType is null ? "Финансирование не указано — без него порционник не напечатать" : null)"
                 value="@(Patient.FundingType?.ToString() ?? string.Empty)"
                 @onchange="OnFundingChangedAsync">
             <option value="">— не задано —</option>
@@ -37,6 +50,38 @@
                 <option value="@option.Value">@option.Label</option>
             }
         </select>
+    </td>
+    <td data-label="Статус" class="samson-status-cell">
+        <details class="samson-statuses">
+            <summary class="samson-statuses-summary" title="@StatusesTitle">
+                @if (SelectedStatuses.Count == 0)
+                {
+                    <span class="samson-statuses-empty">— не задан —</span>
+                }
+                else
+                {
+                    @foreach (var status in VisibleStatuses)
+                    {
+                        <span class="samson-status-chip">@status.Label</span>
+                    }
+                    @if (HiddenStatusCount > 0)
+                    {
+                        <span class="samson-status-more">+@HiddenStatusCount</span>
+                    }
+                }
+            </summary>
+            <div class="samson-statuses-panel">
+                @foreach (var status in Statuses.Active)
+                {
+                    <label class="samson-status-option">
+                        <input type="checkbox" value="@status.Code"
+                               checked="@IsSelected(status.Code)"
+                               @onchange="args => OnStatusToggledAsync(status.Code, args)" />
+                        @status.Label
+                    </label>
+                }
+            </div>
+        </details>
     </td>
     <td data-label="Разрешения">
         <div class="samson-flags">
@@ -57,9 +102,11 @@
     /// <summary>Код МКБ для колонки «Диагноз» (имя в витрине не выводится).</summary>
     [Parameter] public string Diagnosis { get; set; } = "—";
 
-    [Parameter] public EventCallback<(int PatientId, int? Diet)> OnDietChanged { get; set; }
+    [Parameter] public EventCallback<(int PatientId, PatientDiet? Diet)> OnDietChanged { get; set; }
 
     [Parameter] public EventCallback<(int PatientId, FundingType? Funding)> OnFundingChanged { get; set; }
+
+    [Parameter] public EventCallback<(int PatientId, IReadOnlyList<string> Codes)> OnStatusesChanged { get; set; }
 
     [Parameter] public EventCallback<(int PatientId, PatientAccess Access, bool Value)> OnAccessChanged { get; set; }
 
@@ -72,7 +119,7 @@
 
     private Task OnDietChangedAsync(ChangeEventArgs args)
     {
-        int? diet = int.TryParse(args.Value?.ToString(), out var parsed) ? parsed : null;
+        PatientDietCatalog.TryParse(args.Value?.ToString(), out var diet);
         return OnDietChanged.InvokeAsync((Patient.Id, diet));
     }
 
@@ -82,6 +129,68 @@
             ? parsed
             : null;
         return OnFundingChanged.InvokeAsync((Patient.Id, funding));
+    }
+
+    private IReadOnlyList<PatientStatusDefinition> SelectedStatuses =>
+        Statuses.All
+            .Where(status => IsSelected(status.Code))
+            .ToList();
+
+    /// <summary>
+    /// В поле селектора показываем не больше двух чипов: статусов может быть
+    /// несколько, и полный список превратил бы ячейку в «простыню». Остальные
+    /// сворачиваются в «+N», а полный набор виден в подсказке <see cref="StatusesTitle"/>.
+    /// </summary>
+    private const int VisibleStatusesCount = 2;
+
+    private IReadOnlyList<PatientStatusDefinition> VisibleStatuses =>
+        SelectedStatuses.Take(VisibleStatusesCount).ToList();
+
+    private int HiddenStatusCount => Math.Max(0, SelectedStatuses.Count - VisibleStatusesCount);
+
+    private string? StatusesTitle => SelectedStatuses.Count == 0
+        ? null
+        : string.Join(", ", SelectedStatuses.Select(status => status.Label));
+
+    /// <summary>
+    /// Бейдж «уход» показывается ровно тогда, когда ухаживающий попадёт в порционник:
+    /// есть ухаживающий, задано финансирование и пациент младше 4 лет либо имеет
+    /// статус с эффектом Caregiver.
+    /// </summary>
+    private bool ShowsCareBadge
+    {
+        get
+        {
+            if (!Patient.HasCaregiver || Patient.FundingType is null)
+            {
+                return false;
+            }
+
+            return Statuses.HasPortion(Patient.StatusCodes, PatientStatusPortion.Caregiver)
+                || (PatientAge.TryGetTotalMonths(Patient, out var months)
+                    && months < PortionSheetBuilder.CaregiverMaxAgeMonths);
+        }
+    }
+
+    private bool IsSelected(string code)
+        => Patient.StatusCodes.Any(current => string.Equals(current, code, StringComparison.OrdinalIgnoreCase));
+
+    private Task OnStatusToggledAsync(string code, ChangeEventArgs args)
+    {
+        var selected = new List<string>(Patient.StatusCodes);
+        var index = selected.FindIndex(current => string.Equals(current, code, StringComparison.OrdinalIgnoreCase));
+        var isChecked = args.Value is bool value && value;
+
+        if (isChecked && index < 0)
+        {
+            selected.Add(code);
+        }
+        else if (!isChecked && index >= 0)
+        {
+            selected.RemoveAt(index);
+        }
+
+        return OnStatusesChanged.InvokeAsync((Patient.Id, selected));
     }
 
     private Task OnLeaveChangedAsync(ChangeEventArgs args)

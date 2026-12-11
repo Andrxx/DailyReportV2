@@ -1,0 +1,318 @@
+using DailyReport.Models.Reports;
+using DailyReport.Models.WardsModels;
+using DailyReport.Services.PatientStatuses;
+using DailyReport.Services.Places;
+
+namespace DailyReport.Services.Reports
+{
+    /// <summary>
+    /// Расчёт печатного порционника (форма № 1-84) по пациентам отделения.
+    ///
+    /// Правила:
+    /// - блок строк задаёт <see cref="Patient.FundingType"/>: ОМС / бюджет / платно;
+    /// - внутри блока строка — по возрасту, колонка — по диете;
+    /// - взрослые (18+) и дети старше года попадают в свою возрастную строку;
+    /// - дети до года распределяются по колонкам-возрастам: до 6 мес. — «0-6мес»,
+    ///   6–12 мес. — «6-12мес», а при безмолочной диете — «6-12 мес б/м»;
+    /// - «Всего:» — сумма трёх блоков; «Кол-во больных» — только пациенты;
+    /// - ухаживающий (`HasCaregiver`, в витрине — `needs_care`) даёт порцию ОВД в
+    ///   блоке финансирования пациента: ребёнку младше 4 лет — по одному признаку
+    ///   ухаживающего, начиная с 4 лет и взрослым — только при статусе с эффектом
+    ///   <see cref="PatientStatusPortion.Caregiver"/> («нуждается в уходе»);
+    ///   в «Кол-во больных» и возрастные строки ухаживающий не входит;
+    /// - статус с эффектом <see cref="PatientStatusPortion.Military"/> заполняет строку
+    ///   «В т.ч. военные» платного блока: это подытог пациента, отдельной порции не
+    ///   добавляет;
+    /// - пациенты без диеты, финансирования или с неразборчивым возрастом пропускаются,
+    ///   печать при этом блокируется на уровне страницы.
+    /// </summary>
+    public static class PortionSheetBuilder
+    {
+        /// <summary>
+        /// До 4 лет ухаживающему порция положена по одному признаку `HasCaregiver`;
+        /// с 4 лет нужен ещё статус с эффектом Caregiver. Значение — в месяцах.
+        /// </summary>
+        public const int CaregiverMaxAgeMonths = 4 * 12;
+
+        private enum AgeGroup
+        {
+            Adult,
+            Age0To6,
+            Age6To12,
+            Age1To3,
+            Age3To7,
+            Age7To11,
+            Age11To18
+        }
+
+        /// <summary>
+        /// Положено ли ухаживающему питание (порция ОВД). Нужны одновременно:
+        /// у пациента есть ухаживающий и задано финансирование (без него питание
+        /// не заказывается вовсе), а также возраст младше 4 лет либо статус
+        /// с эффектом <see cref="PatientStatusPortion.Caregiver"/>.
+        /// Общее правило для порционника и печатного списка пациентов.
+        /// </summary>
+        public static bool CaregiverGetsMeal(Patient patient, PatientStatusCatalog statuses)
+        {
+            if (!patient.HasCaregiver || patient.FundingType is null)
+            {
+                return false;
+            }
+
+            if (PatientAge.TryGetTotalMonths(patient, out var months)
+                && months < CaregiverMaxAgeMonths)
+            {
+                return true;
+            }
+
+            return statuses.HasPortion(patient.StatusCodes, PatientStatusPortion.Caregiver);
+        }
+
+        public static PortionSheetData Build(
+            IReadOnlyList<Patient> patients,
+            PatientStatusCatalog statuses)
+        {
+            var data = new PortionSheetData();
+
+            foreach (var patient in patients)
+            {
+                if (patient.FundingType is not { } funding)
+                {
+                    continue;
+                }
+
+                var hasAge = PatientAge.TryGetTotalMonths(patient, out var months);
+
+                // Ухаживающий получает ОВД в блоке финансирования пациента независимо
+                // от диеты самого пациента (правило общее с печатным списком пациентов).
+                if (CaregiverGetsMeal(patient, statuses))
+                {
+                    AddCaregiver(data, funding);
+                }
+
+                if (patient.Diet is not { } diet)
+                {
+                    continue;
+                }
+
+                if (!hasAge)
+                {
+                    continue;
+                }
+
+                var group = Classify(months);
+                var column = DietColumn(diet, group);
+                if (column is null)
+                {
+                    continue;
+                }
+
+                Add(data, funding, group, column.Value);
+
+                // Военные — подытог платного блока: отдельной порции не добавляют.
+                if (statuses.HasPortion(patient.StatusCodes, PatientStatusPortion.Military)
+                    && funding == FundingType.Paid)
+                {
+                    AddMilitary(data, column.Value);
+                }
+            }
+
+            return data;
+        }
+
+        private static AgeGroup Classify(int months)
+        {
+            if (months < 6)
+            {
+                return AgeGroup.Age0To6;
+            }
+
+            if (months < 12)
+            {
+                return AgeGroup.Age6To12;
+            }
+
+            var years = months / 12;
+
+            if (years < 3)
+            {
+                return AgeGroup.Age1To3;
+            }
+
+            if (years < 7)
+            {
+                return AgeGroup.Age3To7;
+            }
+
+            if (years < 11)
+            {
+                return AgeGroup.Age7To11;
+            }
+
+            if (years < 18)
+            {
+                return AgeGroup.Age11To18;
+            }
+
+            return AgeGroup.Adult;
+        }
+
+        /// <summary>
+        /// Колонка диеты. У детей до года колонку задаёт возраст, а не выбранная диета:
+        /// до 6 мес. — «0-6мес», 6–12 мес. — «6-12мес» / «6-12 мес б/м» (безмолочная).
+        /// </summary>
+        private static int? DietColumn(PatientDiet diet, AgeGroup group)
+        {
+            if (group == AgeGroup.Age0To6)
+            {
+                return PortionSheetLayout.DietAge0To6;
+            }
+
+            if (group == AgeGroup.Age6To12)
+            {
+                return diet is PatientDiet.Vbd9Bm or PatientDiet.ShdBm
+                    ? PortionSheetLayout.DietAge6To12Bm
+                    : PortionSheetLayout.DietAge6To12;
+            }
+
+            return diet switch
+            {
+                PatientDiet.Ovd => PortionSheetLayout.DietOvd,
+                PatientDiet.Vbd9 => PortionSheetLayout.DietVbd9,
+                PatientDiet.Vbd9Bm => PortionSheetLayout.DietVbd9Bm,
+                PatientDiet.Shd => PortionSheetLayout.DietShd,
+                PatientDiet.ShdBm => PortionSheetLayout.DietShdBm,
+                PatientDiet.Probe => PortionSheetLayout.DietProbe,
+                _ => null
+            };
+        }
+
+        private static void Add(PortionSheetData data, FundingType funding, AgeGroup group, int column)
+        {
+            var totalRow = TotalRow(funding);
+            if (totalRow < 0)
+            {
+                return;
+            }
+
+            // «Всего:» — сумма трёх блоков, поэтому пишем и в общую строку.
+            Increment(data, PortionSheetLayout.Total, column);
+            Increment(data, totalRow, column);
+
+            if (group == AgeGroup.Adult)
+            {
+                var adultsRow = funding switch
+                {
+                    FundingType.Oms => PortionSheetLayout.OmsAdults,
+                    FundingType.Budget => PortionSheetLayout.BudgetAdults,
+                    _ => PortionSheetLayout.PaidAdults
+                };
+                Increment(data, adultsRow, column);
+                return;
+            }
+
+            var childrenRow = funding switch
+            {
+                FundingType.Oms => PortionSheetLayout.OmsChildren,
+                FundingType.Budget => PortionSheetLayout.BudgetChildren,
+                _ => PortionSheetLayout.PaidChildren
+            };
+            Increment(data, childrenRow, column);
+
+            var ageRow = AgeRow(funding, group);
+            if (ageRow >= 0)
+            {
+                Increment(data, ageRow, column);
+            }
+        }
+
+        /// <summary>
+        /// Порция ухаживающего (ребёнку младше 4 лет или пациенту со статусом
+        /// «нуждается в уходе»): всегда ОВД, в блоке финансирования пациента. Входит
+        /// в «Всего…» блока и в строку «Ухаживающие», но НЕ в «Кол-во больных» и НЕ
+        /// в возрастные строки.
+        /// </summary>
+        private static void AddCaregiver(PortionSheetData data, FundingType funding)
+        {
+            var totalRow = TotalRow(funding);
+            var caregiverRow = CaregiverRow(funding);
+            if (totalRow < 0 || caregiverRow < 0)
+            {
+                return;
+            }
+
+            data.DietCounts[PortionSheetLayout.Total, PortionSheetLayout.DietOvd]++;
+            data.DietCounts[totalRow, PortionSheetLayout.DietOvd]++;
+            data.DietCounts[caregiverRow, PortionSheetLayout.DietOvd]++;
+        }
+
+        /// <summary>
+        /// Строка «В т.ч. военные» платного блока. Это подытог уже учтённого пациента:
+        /// порция не добавляется, но колонка диеты и «Кол-во больных» заполняются.
+        /// </summary>
+        private static void AddMilitary(PortionSheetData data, int column)
+        {
+            data.DietCounts[PortionSheetLayout.PaidMilitary, column]++;
+            data.PatientCounts[PortionSheetLayout.PaidMilitary]++;
+        }
+
+        private static int TotalRow(FundingType funding) => funding switch
+        {
+            FundingType.Oms => PortionSheetLayout.OmsTotal,
+            FundingType.Budget => PortionSheetLayout.BudgetTotal,
+            FundingType.Paid => PortionSheetLayout.PaidTotal,
+            _ => -1
+        };
+
+        private static int CaregiverRow(FundingType funding) => funding switch
+        {
+            FundingType.Oms => PortionSheetLayout.OmsCaregivers,
+            FundingType.Budget => PortionSheetLayout.BudgetCaregivers,
+            FundingType.Paid => PortionSheetLayout.PaidCaregivers,
+            _ => -1
+        };
+
+        /// <summary>
+        /// Возрастная строка блока. В платном блоке на бланке есть только
+        /// «Дети 6-12 мес», остальные дети входят лишь в подытог «В т.ч. дети».
+        /// </summary>
+        private static int AgeRow(FundingType funding, AgeGroup group)
+        {
+            if (funding == FundingType.Paid)
+            {
+                return group == AgeGroup.Age6To12 ? PortionSheetLayout.PaidAge6To12 : -1;
+            }
+
+            var rows = funding == FundingType.Oms
+                ? (Age0To6: PortionSheetLayout.OmsAge0To6,
+                   Age6To12: PortionSheetLayout.OmsAge6To12,
+                   Age1To3: PortionSheetLayout.OmsAge1To3,
+                   Age3To7: PortionSheetLayout.OmsAge3To7,
+                   Age7To11: PortionSheetLayout.OmsAge7To11,
+                   Age11To18: PortionSheetLayout.OmsAge11To18)
+                : (Age0To6: PortionSheetLayout.BudgetAge0To6,
+                   Age6To12: PortionSheetLayout.BudgetAge6To12,
+                   Age1To3: PortionSheetLayout.BudgetAge1To3,
+                   Age3To7: PortionSheetLayout.BudgetAge3To7,
+                   Age7To11: PortionSheetLayout.BudgetAge7To11,
+                   Age11To18: PortionSheetLayout.BudgetAge11To18);
+
+            return group switch
+            {
+                AgeGroup.Age0To6 => rows.Age0To6,
+                AgeGroup.Age6To12 => rows.Age6To12,
+                AgeGroup.Age1To3 => rows.Age1To3,
+                AgeGroup.Age3To7 => rows.Age3To7,
+                AgeGroup.Age7To11 => rows.Age7To11,
+                AgeGroup.Age11To18 => rows.Age11To18,
+                _ => -1
+            };
+        }
+
+        private static void Increment(PortionSheetData data, int row, int column)
+        {
+            data.DietCounts[row, column]++;
+            data.PatientCounts[row]++;
+        }
+    }
+}

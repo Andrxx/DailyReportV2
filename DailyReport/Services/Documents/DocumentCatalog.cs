@@ -13,13 +13,13 @@ public sealed record DocumentKind(string Key, string Title, string Description);
 /// </summary>
 public static class DocumentCatalog
 {
-    /// <summary>Порционник: палаты, пациенты, столы, дежурная медсестра.</summary>
+    /// <summary>Порционник: палаты, пациенты, диеты, дежурная медсестра.</summary>
     public const string MenuKey = "menu";
 
     private static readonly DocumentKind MenuKind = new(
         MenuKey,
         "Порционник",
-        "Палаты отделения, пациенты, столы по Певзнеру и дежурная медицинская сестра.");
+        "Палаты отделения, пациенты, диеты из набора бланка и дежурная медицинская сестра.");
 
     public static IReadOnlyList<DocumentKind> All { get; } = new[] { MenuKind };
 

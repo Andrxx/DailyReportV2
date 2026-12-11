@@ -1,5 +1,6 @@
 @page "/documents/{DepartmentId:int}/{Key}"
 @using DailyReport.Models.PersonelFolder
+@using DailyReport.Models.WardsModels
 @using DailyReport.Services.Documents
 
 <PageTitle>Порционник</PageTitle>
@@ -51,7 +52,7 @@
                             <th>ФИО</th>
                             <th>Возраст</th>
                             <th>Диагноз</th>
-                            <th>Стол</th>
+                            <th>Диета</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -72,13 +73,12 @@
                                     <td class="doc-diagnosis">@patient.Diagnosis</td>
                                     <td class="doc-diet-cell">
                                         <select class="fluent-input doc-diet doc-screen-only"
-                                                value="@(patient.Diet?.ToString() ?? string.Empty)"
+                                                value="@(patient.Diet is { } current ? ((int)current).ToString() : string.Empty)"
                                                 @onchange="e => SetDiet(patient, e.Value?.ToString())">
                                             <option value="">— не задан —</option>
-                                            @for (var diet = MenuDocumentService.MinDiet; diet <= MenuDocumentService.MaxDiet; diet++)
+                                            @foreach (var diet in PatientDietCatalog.All)
                                             {
-                                                var value = diet.ToString();
-                                                <option value="@value">Стол @value</option>
+                                                <option value="@((int)diet)">@PatientDietCatalog.Label(diet)</option>
                                             }
                                         </select>
                                         <span class="doc-print-only">@MenuDocumentService.DietText(patient.Diet)</span>

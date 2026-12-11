@@ -89,7 +89,7 @@ namespace DailyReport.Services.Samson.Mart
             if (!SamsonDepartmentMap.TryGetSamsonId(departmentId, out var samsonId))
             {
                 return SamsonMartDepartmentImportResult.Failed(
-                    $"Отделение «{name}» не сопоставлено с витриной «Самсона»: в таблице соответствия его нет.");
+                    $"Отделение «{name}» не сопоставлено с витриной МИАС: в таблице соответствия его нет.");
             }
 
             var read = await _reader.ReadAsync(reportDate, cancellationToken);
@@ -112,7 +112,7 @@ namespace DailyReport.Services.Samson.Mart
             if (rows.Count == 0)
             {
                 return SamsonMartDepartmentImportResult.Failed(
-                    $"В витрине «Самсона» нет данных по отделению «{name}». Сводка не изменена.");
+                    $"В витрине МИАС нет данных по отделению «{name}». Сводка не изменена.");
             }
 
             var samsonName = rows[0].DepartmentName?.Trim();
@@ -267,7 +267,7 @@ namespace DailyReport.Services.Samson.Mart
                         : $"«{ourDepartmentName!.Trim()}»";
 
                     return SamsonFireImportResult.Failed(
-                        $"Подразделение {name} не сопоставлено с витриной «Самсона»: " +
+                        $"Подразделение {name} не сопоставлено с витриной МИАС: " +
                         "в таблице соответствия его нет. Сводка не изменена.");
                 }
 
@@ -306,7 +306,7 @@ namespace DailyReport.Services.Samson.Mart
                             : ourDepartmentName!.Trim();
 
                         return SamsonFireImportResult.Failed(
-                            $"В витрине «Самсона» нет данных по подразделению «{name}». Сводка не изменена.");
+                            $"В витрине МИАС нет данных по подразделению «{name}». Сводка не изменена.");
                     }
 
                     skipped++;
@@ -420,7 +420,7 @@ namespace DailyReport.Services.Samson.Mart
             if (!SamsonDepartmentMap.TryGetSamsonId(departmentId, out _))
             {
                 return SamsonWardImportResult.Failed(
-                    $"Отделение «{name}» не сопоставлено с витриной «Самсона».");
+                    $"Отделение «{name}» не сопоставлено с витриной МИАС.");
             }
 
             var sliceError = ValidateSlice(slice);
@@ -436,7 +436,7 @@ namespace DailyReport.Services.Samson.Mart
             if (rows.Count == 0)
             {
                 return SamsonWardImportResult.Failed(
-                    $"В витрине «Самсона» нет данных по отделению «{name}».");
+                    $"В витрине МИАС нет данных по отделению «{name}».");
             }
 
             var incoming = _aggregator.BuildWardPatients(rows);
@@ -486,7 +486,7 @@ namespace DailyReport.Services.Samson.Mart
                     skipped++;
                     issues.Add(new SamsonPatientIssue(
                         row.Name,
-                        "В витрине «Самсона» нет идентификатора пациента — сопоставить нечем, строка пропущена."));
+                        "В витрине МИАС нет идентификатора пациента — сопоставить нечем, строка пропущена."));
                     continue;
                 }
 
@@ -510,11 +510,15 @@ namespace DailyReport.Services.Samson.Mart
                         sAge = age,
                         Diagnos = row.MkbText ?? string.Empty,
                         MkbCode = row.MkbCode,
-                        HospitalisationDate = admission.ToDateTime(TimeOnly.MinValue)
+                        HospitalisationDate = admission.ToDateTime(TimeOnly.MinValue),
+                        HasCaregiver = row.HasCaregiver ?? false
                     };
 
                     if (_patients.Add(patient, allowUnplaced: true, out var addError))
                     {
+                        // Витринные статусы (когда появятся): ручных у нового пациента
+                        // ещё нет, поэтому набор соберётся только из них.
+                        _patients.ImportStatuses(patient.Id, row.VitrinaStatusCodes);
                         created++;
                     }
                     else
@@ -564,6 +568,19 @@ namespace DailyReport.Services.Samson.Mart
                 // PatientService.Update код МКБ не переносит (его не знает старая форма),
                 // поэтому пишем отдельно — как и задумано при появлении MkbCode.
                 SetMkbCode(current.Id, row.MkbCode);
+
+                // Ухаживающий (needs_care) — тоже отдельное поле: Update его не переносит,
+                // чтобы форма палат не затирала значение из витрины. null — не трогаем.
+                if (row.HasCaregiver is bool hasCaregiver)
+                {
+                    _patients.SetHasCaregiver(current.Id, hasCaregiver);
+                }
+
+                // Статусы пациента: пока витрина их не отдаёт (null), ручной набор
+                // сохраняется. Когда источник появится, импорт заменит только
+                // витринные коды (Source = Vitrina), ручные пометки останутся.
+                _patients.ImportStatuses(current.Id, row.VitrinaStatusCodes);
+
                 updated++;
             }
 

@@ -12,20 +12,15 @@ namespace DailyReport.Services.Documents;
 ///
 /// Правила:
 /// - данные берутся из фактов палат (<c>Wards</c>/<c>Patients</c>), сводка не читается;
-/// - стол — поле самого пациента (<c>Patients.Diet</c>), отдельной таблицы нет;
-/// - сохранение возможно только когда стол назначен ВСЕМ пациентам отделения:
+/// - диета — поле самого пациента (<c>Patients.Diet</c>), отдельной таблицы нет;
+/// - набор диет — колонки бланка порционника (<see cref="PatientDietCatalog"/>);
+/// - сохранение возможно только когда диета назначена ВСЕМ пациентам отделения:
 ///   иначе новая строка отчёта не пройдёт, а печать не выполняется;
 /// - проверка полноты идёт ДО правки записей: при отказе ничего не меняется
 ///   (иначе изменённые сущности остались бы в трекере и попали в следующее сохранение).
 /// </summary>
 public sealed class MenuDocumentService
 {
-    /// <summary>Первый стол по Певзнеру.</summary>
-    public const int MinDiet = 1;
-
-    /// <summary>Последний стол по Певзнеру. Всего 15 столов (5а отдельным не считаем).</summary>
-    public const int MaxDiet = 15;
-
     private readonly ApplicationContext _context;
     private readonly WardService _wards;
     private readonly PatientService _patients;
@@ -43,9 +38,8 @@ public sealed class MenuDocumentService
         _calendar = calendar;
     }
 
-    /// <summary>Подпись стола для экрана и печати. Пустой стол — пустая строка.</summary>
-    public static string DietText(int? diet) =>
-        diet is >= MinDiet and <= MaxDiet ? $"Стол {diet}" : string.Empty;
+    /// <summary>Подпись диеты для экрана и печати. Пустая диета — пустая строка.</summary>
+    public static string DietText(PatientDiet? diet) => PatientDietCatalog.Label(diet);
 
     /// <summary>
     /// Снимок порционника отделения. <c>null</c> — отделения нет.
@@ -103,10 +97,10 @@ public sealed class MenuDocumentService
     }
 
     /// <summary>
-    /// Сохранение столов. Значения берутся из переданного словаря, отсутствующие —
-    /// из БД. Отказ (пустой или недопустимый стол) не меняет ни одной записи.
+    /// Сохранение диет. Значения берутся из переданного словаря, отсутствующие —
+    /// из БД. Отказ (пустая или недопустимая диета) не меняет ни одной записи.
     /// </summary>
-    public bool SaveDiets(int departmentId, IReadOnlyDictionary<int, int?> diets, out string error)
+    public bool SaveDiets(int departmentId, IReadOnlyDictionary<int, PatientDiet?> diets, out string error)
     {
         error = string.Empty;
 
@@ -114,7 +108,7 @@ public sealed class MenuDocumentService
 
         if (patients.Count == 0)
         {
-            error = "В отделении нет пациентов: назначать столы некому.";
+            error = "В отделении нет пациентов: назначать диеты некому.";
             return false;
         }
 
@@ -125,13 +119,13 @@ public sealed class MenuDocumentService
 
             if (diet is null)
             {
-                error = $"Не указан стол у пациента «{patient.Name}». Заполните столы у всех пациентов.";
+                error = $"Не указана диета у пациента «{patient.Name}». Заполните диеты у всех пациентов.";
                 return false;
             }
 
-            if (diet < MinDiet || diet > MaxDiet)
+            if (!Enum.IsDefined(diet.Value))
             {
-                error = $"Стол у пациента «{patient.Name}» вне диапазона {MinDiet}–{MaxDiet}.";
+                error = $"Неизвестная диета у пациента «{patient.Name}».";
                 return false;
             }
         }

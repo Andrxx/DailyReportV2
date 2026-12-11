@@ -1,0 +1,131 @@
+namespace DailyReport.Models.Reports
+{
+    /// <summary>
+    /// Вид строки печатного порционника. Влияет только на оформление:
+    /// итоговые строки «Всего…» и подытог «В т.ч. дети» выделяются светло-серым.
+    /// </summary>
+    public enum PortionRowKind
+    {
+        /// <summary>Обычная строка.</summary>
+        Detail,
+
+        /// <summary>Итоговая строка «Всего…».</summary>
+        Total,
+
+        /// <summary>Подытог «В т.ч. дети».</summary>
+        ChildrenSubtotal
+    }
+
+    /// <summary>Подпись строки бланка порционника и её вид.</summary>
+    public sealed record PortionRow(string Label, PortionRowKind Kind);
+
+    /// <summary>
+    /// Раскладка печатного порционника: 27 строк и 9 колонок диет.
+    /// Индексы строк используются разметкой и расчётом, чтобы не искать строки по тексту.
+    /// </summary>
+    public static class PortionSheetLayout
+    {
+        /// <summary>Колонок диет на бланке (без «Кол-во больных» и подписи строки).</summary>
+        public const int DietColumnCount = 9;
+
+        // --- индексы колонок диет (порядок — как в PatientDietCatalog.PortionSheetDietColumns) ---
+        public const int DietOvd = 0;
+
+        public const int DietVbd9 = 1;
+        public const int DietVbd9Bm = 2;
+        public const int DietShd = 3;
+        public const int DietShdBm = 4;
+        public const int DietAge0To6 = 5;
+        public const int DietAge6To12 = 6;
+        public const int DietAge6To12Bm = 7;
+        public const int DietProbe = 8;
+
+        // --- индексы строк ---
+        public const int Total = 0;
+
+        public const int OmsTotal = 1;
+        public const int OmsAdults = 2;
+        public const int OmsCaregivers = 3;
+        public const int OmsChildren = 4;
+        public const int OmsAge0To6 = 5;
+        public const int OmsAge6To12 = 6;
+        public const int OmsAge1To3 = 7;
+        public const int OmsAge3To7 = 8;
+        public const int OmsAge7To11 = 9;
+        public const int OmsAge11To18 = 10;
+
+        public const int BudgetTotal = 11;
+        public const int BudgetAdults = 12;
+        public const int BudgetCaregivers = 13;
+        public const int BudgetChildren = 14;
+        public const int BudgetAge0To6 = 15;
+        public const int BudgetAge6To12 = 16;
+        public const int BudgetAge1To3 = 17;
+        public const int BudgetAge3To7 = 18;
+        public const int BudgetAge7To11 = 19;
+        public const int BudgetAge11To18 = 20;
+
+        public const int PaidTotal = 21;
+        public const int PaidAdults = 22;
+        public const int PaidChildren = 23;
+        public const int PaidAge6To12 = 24;
+        public const int PaidMilitary = 25;
+        public const int PaidCaregivers = 26;
+
+        /// <summary>27 строк бланка в порядке печати.</summary>
+        public static readonly IReadOnlyList<PortionRow> Rows = new[]
+        {
+            new PortionRow("Всего:", PortionRowKind.Total),
+            new PortionRow("Всего ОМС:", PortionRowKind.Total),
+            new PortionRow("В т.ч. взрослые", PortionRowKind.Detail),
+            new PortionRow("Ухаживающие", PortionRowKind.Detail),
+            new PortionRow("В т.ч. дети:", PortionRowKind.ChildrenSubtotal),
+            new PortionRow("Дети 0-6 мес", PortionRowKind.Detail),
+            new PortionRow("Дети 6-12 мес", PortionRowKind.Detail),
+            new PortionRow("Дети 1-3 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 3-7 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 7-11 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 11-18 лет", PortionRowKind.Detail),
+            new PortionRow("Всего бюджет:", PortionRowKind.Total),
+            new PortionRow("В т.ч. взрослые", PortionRowKind.Detail),
+            new PortionRow("Ухаживающие", PortionRowKind.Detail),
+            new PortionRow("В т.ч. дети:", PortionRowKind.ChildrenSubtotal),
+            new PortionRow("Дети 0-6 мес", PortionRowKind.Detail),
+            new PortionRow("Дети 6-12 мес", PortionRowKind.Detail),
+            new PortionRow("Дети 1-3 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 3-7 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 7-11 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 11-18 лет", PortionRowKind.Detail),
+            new PortionRow("Всего платно:", PortionRowKind.Total),
+            new PortionRow("В т.ч. взрослые", PortionRowKind.Detail),
+            new PortionRow("В т.ч. дети", PortionRowKind.ChildrenSubtotal),
+            new PortionRow("Дети 6-12 мес", PortionRowKind.Detail),
+            new PortionRow("В т.ч. военные", PortionRowKind.Detail),
+            new PortionRow("В т.ч. ухаживающие", PortionRowKind.Detail)
+        };
+    }
+
+    /// <summary>
+    /// Посчитанные значения бланка: <see cref="DietCounts"/> — 27 строк × 9 диет,
+    /// <see cref="PatientCounts"/> — колонка «Кол-во больных» по строкам.
+    /// Ноль печатается пустой ячейкой, как на бумажном бланке.
+    /// </summary>
+    public sealed class PortionSheetData
+    {
+        public PortionSheetData()
+        {
+            DietCounts = new int[PortionSheetLayout.Rows.Count, PortionSheetLayout.DietColumnCount];
+            PatientCounts = new int[PortionSheetLayout.Rows.Count];
+        }
+
+        public int[,] DietCounts { get; }
+
+        public int[] PatientCounts { get; }
+
+        /// <summary>Значение в ячейке диеты; ноль — пустая ячейка на бланке.</summary>
+        public int Diet(int row, int column) => DietCounts[row, column];
+
+        /// <summary>Значение в колонке «Кол-во больных»; ноль — пустая ячейка.</summary>
+        public int Count(int row) => PatientCounts[row];
+    }
+}

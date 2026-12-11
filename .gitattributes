@@ -1,0 +1,5 @@
+# Shell-скрипты должны иметь LF: с CRLF bash на Linux падает на shebang.
+*.sh text eol=lf
+
+# Шаблоны деплоя — тоже LF (env-файл читает systemd, лишний \r попадёт в значение).
+deploy/prod/*.example text eol=lf

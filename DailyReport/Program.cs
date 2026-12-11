@@ -1,7 +1,9 @@
 using DailyReport.Components;
 using DailyReport.Models;
 using DailyReport.Models.Reports;
+using DailyReport.Models.WardsModels;
 using DailyReport.Services.Documents;
+using DailyReport.Services.PatientStatuses;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Personnel;
 using DailyReport.Services.Reporting;
@@ -32,6 +34,16 @@ builder.Services.AddScoped<OutPatientService>();
 builder.Services.AddScoped<WardService>();
 builder.Services.AddScoped<PatientService>();
 
+// Справочник статусов пациента: коды, подписи и эффект в порционнике живут
+// в appsettings.json (секция PatientStatuses). Добавление статуса не требует
+// правки модели и миграции; в БД у пациента хранится JSON-массив кодов.
+var patientStatuses = builder.Configuration
+    .GetSection("PatientStatuses")
+    .Get<List<PatientStatusDefinition>>();
+builder.Services.AddSingleton(sp => new PatientStatusCatalog(
+    patientStatuses,
+    sp.GetRequiredService<ILogger<PatientStatusCatalog>>()));
+
 // раздел «Документация»: печатные формы отделений (первый документ — порционник)
 builder.Services.AddScoped<MenuDocumentService>();
 
@@ -56,7 +68,7 @@ builder.Services.AddScoped<ISamsonConnector, MockSamsonConnector>();
 builder.Services.AddScoped<SamsonReportMapper>();
 builder.Services.AddScoped<SamsonImportService>();
 
-// витрина «Самсона» (транспорт 14.11.2026): читаем PostgreSQL-витрину, а не HTTP-АПИ.
+// витрина МИАС (транспорт 14.11.2026): читаем PostgreSQL-витрину, а не HTTP-АПИ.
 // Транспорт выбирается флагом Samson:Transport:
 // - Mock (по умолчанию) — два мока, склеенных в один срез: полный срез на отделения
 //   1–4 (MockSamsonMartReader) и реальная таблица active movement на отделения 5–8

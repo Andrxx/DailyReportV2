@@ -93,7 +93,7 @@ namespace DailyReport.Services.Samson.Mart
             if (string.IsNullOrWhiteSpace(_options.ConnectionString))
             {
                 return SamsonMartReadResult.Failed(
-                    "Не задана строка подключения к витрине «Самсона» (Samson__ConnectionString). " +
+                    "Не задана строка подключения к витрине МИАС (Samson__ConnectionString). " +
                     "Данные в нашей базе не менялись.");
             }
 
@@ -143,7 +143,7 @@ namespace DailyReport.Services.Samson.Mart
                     if (snapshot is null)
                     {
                         return SamsonMartReadResult.Failed(
-                            "В витрине «Самсона» нет времени фиксации данных " +
+                            "В витрине МИАС нет времени фиксации данных " +
                             "(load_tracking.last_loaded_at пуст или отметки о загрузке нет). " +
                             "Импорт не выполнен, данные в нашей базе не менялись.");
                     }
@@ -155,7 +155,7 @@ namespace DailyReport.Services.Samson.Mart
                     else if (snapshotAt != snapshot)
                     {
                         return SamsonMartReadResult.Failed(
-                            "В витрине «Самсона» смешаны два среза: у строк разное время фиксации. " +
+                            "В витрине МИАС смешаны два среза: у строк разное время фиксации. " +
                             "Импорт не выполнен, данные в нашей базе не менялись.");
                     }
 
@@ -192,7 +192,7 @@ namespace DailyReport.Services.Samson.Mart
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedColumn)
             {
                 return SamsonMartReadResult.Failed(
-                    "В витрине «Самсона» нет ожидаемой колонки: " +
+                    "В витрине МИАС нет ожидаемой колонки: " +
                     $"{ex.MessageText.Trim()} Импорт не выполнен, данные в нашей базе не менялись.");
             }
             catch (InvalidOperationException ex)
@@ -473,7 +473,7 @@ namespace DailyReport.Services.Samson.Mart
                 DateOnly date => date,
                 DateTime dateTime => DateOnly.FromDateTime(dateTime),
                 _ => throw new InvalidOperationException(
-                    $"В витрине «Самсона» колонка даты имеет неожиданный тип {value.GetType().Name}.")
+                    $"В витрине МИАС колонка даты имеет неожиданный тип {value.GetType().Name}.")
             };
         }
 
@@ -515,7 +515,7 @@ namespace DailyReport.Services.Samson.Mart
             }
 
             throw new InvalidOperationException(
-                $"В витрине «Самсона» колонка {column} имеет неожиданный тип " +
+                $"В витрине МИАС колонка {column} имеет неожиданный тип " +
                 $"{value.GetType().Name}: ожидался timestamp.");
         }
 

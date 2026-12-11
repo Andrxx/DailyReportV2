@@ -1,4 +1,5 @@
 using System.Globalization;
+using DailyReport.Models.WardsModels;
 using DailyReport.Services.Reporting;
 
 namespace DailyReport.Services.Samson.Mart
@@ -346,7 +347,12 @@ namespace DailyReport.Services.Samson.Mart
                     BirthDate = r.BirthDate,
                     MkbCode = string.IsNullOrWhiteSpace(r.MkbCode) ? null : r.MkbCode.Trim(),
                     MkbText = string.IsNullOrWhiteSpace(r.MkbText) ? null : r.MkbText.Trim(),
-                    AdmissionDate = r.AdmissionDate
+                    AdmissionDate = r.AdmissionDate,
+                    // Ухаживающий — это needs_care (заполнен caregiver в витрине).
+                    // Статус («нуждается в уходе», «военнослужащий», соцстатусы) витрина
+                    // пока не отдаёт: поле остаётся null, ручной выбор не затирается.
+                    HasCaregiver = r.NeedsCare,
+                    VitrinaStatusCodes = null
                 })
                 .ToList();
         }
@@ -520,5 +526,21 @@ namespace DailyReport.Services.Samson.Mart
         public string? MkbText { get; init; }
 
         public DateOnly? AdmissionDate { get; init; }
+
+        /// <summary>
+        /// Ухаживающий (<c>needs_care</c>: у пациента заполнен caregiver). <c>null</c> — в
+        /// витрине признак не размечен, сохранённое значение не трогаем. Порцию ОВД в
+        /// порционнике даёт ребёнку младше 4 лет автоматически, а с 4 лет — только
+        /// со статусом «нуждается в уходе» (выбирается вручную).
+        /// </summary>
+        public bool? HasCaregiver { get; init; }
+
+        /// <summary>
+        /// Витринные статусы пациента (беременность, соцстатусы). В текущей витрине
+        /// их нет, поэтому <c>null</c>: ручной набор импорт не затирает. Когда источник
+        /// появится, сюда будут складываться коды из секции <c>PatientStatuses</c>
+        /// с <c>Source = Vitrina</c>; импорт заменит только их, ручные сохранит.
+        /// </summary>
+        public IReadOnlyList<string>? VitrinaStatusCodes { get; init; }
     }
 }

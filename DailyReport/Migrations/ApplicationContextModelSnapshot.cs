@@ -907,6 +907,9 @@ partial class ApplicationContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("HasCareRisk")
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("HasCaregiver")
+                    .HasColumnType("INTEGER");
+
                 b.Property<bool>("HasRash")
                     .HasColumnType("INTEGER");
 
@@ -932,6 +935,10 @@ partial class ApplicationContextModelSnapshot : ModelSnapshot
 
                 b.Property<int?>("SamsonId")
                     .HasColumnType("INTEGER");
+
+                b.PrimitiveCollection<string>("StatusCodes")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("WardNumber")
                     .IsRequired()

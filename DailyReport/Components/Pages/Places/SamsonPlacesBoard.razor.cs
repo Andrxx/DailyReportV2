@@ -1,6 +1,8 @@
 using System.Globalization;
 using DailyReport.Models;
+using DailyReport.Models.Reports;
 using DailyReport.Models.WardsModels;
+using DailyReport.Services.PatientStatuses;
 using DailyReport.Services.Places;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Reporting;
@@ -127,11 +129,19 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     [Inject] private PatientService PatientService { get; set; } = default!;
 
+    [Inject] private PatientStatusCatalog PatientStatuses { get; set; } = default!;
+
     [Inject] private ApplicationContext Context { get; set; } = default!;
 
     [Inject] private IJSRuntime Js { get; set; } = default!;
 
     [Inject] private ReportingCalendar Calendar { get; set; } = default!;
+
+    [Inject] private DepReportService DepReports { get; set; } = default!;
+
+    [Inject] private DutyNurseService DutyNurses { get; set; } = default!;
+
+    [Inject] private IConfiguration Configuration { get; set; } = default!;
 
     /// <summary>
     /// Ошибки сопоставления пациентов последнего импорта из витрины. Хранятся
@@ -167,17 +177,36 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     public string VisitDateText => Calendar.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Документы отделения, которые ещё не реализованы. Показываются неактивными
-    /// кнопками рядом с «Листом посещения», чтобы ряд был виден целиком.
+    /// Палаты печатного «Списка пациентов»: палата, ФИО, возраст, статусы, код МКБ
+    /// и стол. Строк на палату — по числу мест плюс строки ухаживающих; строятся
+    /// там же, где перечитываются пациенты, поэтому совпадают с доской.
     /// </summary>
-    public static readonly IReadOnlyList<string> PendingDocuments = new[]
-    {
-        "Порционник",
-        "Сводка по пациентам",
-        "Отчёт по боксам",
-        "Температурный лист",
-        "Лист назначений"
-    };
+    public IReadOnlyList<PatientListWard> PatientListRows { get; private set; } = Array.Empty<PatientListWard>();
+
+    /// <summary>Дата в шапке списка пациентов.</summary>
+    public string PatientListDateText => Calendar.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Организация в шапке печатных документов (секция <c>Printing</c> в
+    /// appsettings.json). Пусто — шапка печатается без этой строки.
+    /// </summary>
+    public string PrintOrganization => Configuration["Printing:Organization"] ?? string.Empty;
+
+    /// <summary>Разложенные по строкам и колонкам значения печатного порционника.</summary>
+    public PortionSheetData PortionData { get; private set; } = new();
+
+    /// <summary>Дата и время в шапке порционника; время обновляется в момент печати.</summary>
+    public string PortionDateText { get; private set; } = string.Empty;
+
+    public string PortionTimeText { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// ФИО дежурной медсестры для нижней подписи порционника. Сначала берётся
+    /// из обычной сводки отделения за текущие отчётные сутки; если там пусто —
+    /// из пожарной сводки (дежурные сёстры на текущие сутки пожарной сводки).
+    /// Пустое значение допустимо: печать не блокируется.
+    /// </summary>
+    public string PortionDutyNurse { get; private set; } = string.Empty;
 
     public string? Error { get; set; }
 
@@ -204,6 +233,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         Department = DepartmentServices.GetById(DepartmentId, Context);
         Error = null;
         LoadCards();
+        RefreshPortionDutyNurse();
+        RefreshPortionStamp();
     }
 
     private void LoadCards()
@@ -214,6 +245,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
             VirtualCards = new();
             DepartmentPatients = new();
             VisitRows = Array.Empty<VisitSheetRow>();
+            PatientListRows = Array.Empty<PatientListWard>();
+            PortionData = new PortionSheetData();
             return;
         }
 
@@ -223,6 +256,10 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         var wards = WardService.GetWardsByDepartment(DepartmentId);
 
         VisitRows = VisitSheetBuilder.Build(wards, patients);
+
+        PatientListRows = PatientListSheetBuilder.Build(wards, patients, PatientStatuses);
+
+        PortionData = PortionSheetBuilder.Build(patients, PatientStatuses);
 
         Cards = wards
             .Select(ward => new SamsonWardCard(ward, PatientsInWard(patients, ward.Number)))
@@ -298,11 +335,11 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     }
 
     /// <summary>
-    /// Назначение стола (диеты) прямо из строки доски. Пустой вариант списка —
-    /// «стол не назначен» (<c>null</c>). Паспортные данные не меняются: пишется
+    /// Назначение диеты прямо из строки доски. Пустой вариант списка —
+    /// «диета не назначена» (<c>null</c>). Паспортные данные не меняются: пишется
     /// только поле <c>Diet</c> отдельным методом сервиса.
     /// </summary>
-    public void SetDiet((int PatientId, int? Diet) change)
+    public void SetDiet((int PatientId, PatientDiet? Diet) change)
     {
         Error = PatientService.SetDiet(change.PatientId, change.Diet, out var error) ? null : error;
         LoadCards();
@@ -316,6 +353,18 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     public void SetFundingType((int PatientId, FundingType? Funding) change)
     {
         Error = PatientService.SetFundingType(change.PatientId, change.Funding, out var error) ? null : error;
+        LoadCards();
+    }
+
+    /// <summary>
+    /// Статусы пациента прямо из строки доски. Ручные статусы выбираются чекбоксами;
+    /// витринные тоже можно поставить вручную, пока витрина их не отдаёт — тогда
+    /// импорт будет считать их витринными и обновлять. Пустой набор — статусов нет.
+    /// Пишется отдельным методом сервиса, чтобы форма палат его не затирала.
+    /// </summary>
+    public void SetStatuses((int PatientId, IReadOnlyList<string> Codes) change)
+    {
+        Error = PatientService.SetStatuses(change.PatientId, change.Codes, out var error) ? null : error;
         LoadCards();
     }
 
@@ -354,6 +403,192 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     }
 
     /// <summary>
+    /// Печать «Списка пациентов»: <c>wwwroot/js/patientlistprint.js</c> показывает
+    /// скрытый документ, убирает доску и шапку, вызывает печать и после
+    /// <c>afterprint</c> возвращает страницу как было. Без диеты и финансирования
+    /// список не печатается: предупреждение над кнопками подсвечивается.
+    /// </summary>
+    public async Task PrintPatientList()
+    {
+        if (HasDocumentIssues)
+        {
+            await FocusPrintWarningAsync("document-warning");
+            return;
+        }
+
+        try
+        {
+            await Js.InvokeVoidAsync("patientListPrint");
+        }
+        catch (JSDisconnectedException)
+        {
+            // контур закрыт — печатать уже нечего
+        }
+        catch (JSException)
+        {
+            // скрипт не загрузился (нет соединения со статикой) — молча выходим
+        }
+    }
+
+    /// <summary>
+    /// Печать бланка «Порционник» (форма № 1-84): <c>wwwroot/js/portionprint.js</c>
+    /// показывает скрытый бланк, подставляет фактическое время печати и вызывает
+    /// печать. Значения считаются <see cref="PortionSheetBuilder"/>. Если у части
+    /// пациентов не заполнены диета/финансирование или не разбирается возраст,
+    /// печать не открывается: предупреждение над кнопкой подсвечивается.
+    /// </summary>
+    public async Task PrintPortionSheet()
+    {
+        if (HasDocumentIssues)
+        {
+            await FocusPrintWarningAsync("document-warning");
+            return;
+        }
+
+        if (HasPortionAgeIssues)
+        {
+            await FocusPrintWarningAsync("portion-age-warning");
+            return;
+        }
+
+        Error = null;
+        RefreshPortionDutyNurse();
+        RefreshPortionStamp();
+
+        try
+        {
+            await Js.InvokeVoidAsync("portionPrint", PortionTimeText, PortionDateText, PortionDutyNurse);
+        }
+        catch (JSDisconnectedException)
+        {
+            // контур закрыт — печатать уже нечего
+        }
+        catch (JSException)
+        {
+            // скрипт не загрузился (нет соединения со статикой) — молча выходим
+        }
+    }
+
+    /// <summary>
+    /// Причины, по которым нельзя напечатать ни порционник, ни список пациентов:
+    /// не заполнены диета и/или финансирование. Показываются над кнопками;
+    /// незаполненные поля на доске при этом обведены красной рамкой.
+    /// </summary>
+    public IReadOnlyList<string> DocumentIssues
+    {
+        get
+        {
+            if (DepartmentPatients.Count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            var issues = new List<string>();
+            AddDocumentIssue(issues, p => p.Diet is null, "Не назначена диета");
+            AddDocumentIssue(issues, p => p.FundingType is null, "Не указано финансирование");
+            return issues;
+        }
+    }
+
+    public bool HasDocumentIssues => DocumentIssues.Count > 0;
+
+    /// <summary>
+    /// Дополнительная причина для порционника: возраст не разбирается, поэтому
+    /// пациент не раскладывается по возрастным строкам. Список пациентов печатает
+    /// возраст как есть и этой причиной не блокируется.
+    /// </summary>
+    public IReadOnlyList<string> PortionAgeIssues
+    {
+        get
+        {
+            if (DepartmentPatients.Count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            var issues = new List<string>();
+            AddDocumentIssue(issues, p => !PatientAge.TryGetTotalMonths(p, out _), "Не удалось определить возраст");
+            return issues;
+        }
+    }
+
+    public bool HasPortionAgeIssues => PortionAgeIssues.Count > 0;
+
+    private void AddDocumentIssue(List<string> issues, Func<Patient, bool> isMissing, string label)
+    {
+        var missing = DepartmentPatients.Count(isMissing);
+        if (missing == 0)
+        {
+            return;
+        }
+
+        issues.Add($"{label} у {missing} {PatientWord(missing)} из {DepartmentPatients.Count}.");
+    }
+
+    /// <summary>Склонение для «у 1 пациента», «у 2 пациентов».</summary>
+    private static string PatientWord(int count) =>
+        (count % 100 is >= 11 and <= 14) || count % 10 != 1
+            ? "пациентов"
+            : "пациента";
+
+    /// <summary>Подсветить предупреждение у кнопки, когда печать не открылась.</summary>
+    private async Task FocusPrintWarningAsync(string elementId)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("printWarningFocus", elementId);
+        }
+        catch (JSDisconnectedException)
+        {
+            // контур закрыт — подсвечивать уже нечего
+        }
+        catch (JSException)
+        {
+            // скрипт не загрузился (нет соединения со статикой) — молча выходим
+        }
+    }
+
+    /// <summary>Значение ячейки бланка: ноль печатается пустым, как на бумажной форме.</summary>
+    public static string PortionValue(int value) =>
+        value == 0 ? string.Empty : value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Фактическое время нажатия «Печать» для шапки порционника.</summary>
+    private void RefreshPortionStamp()
+    {
+        var now = Calendar.LocalNow;
+        PortionTimeText = now.ToString("HH:mm", CultureInfo.InvariantCulture);
+        PortionDateText = now.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "г.";
+    }
+
+    /// <summary>
+    /// Подставляет дежурную медсестру в нижнюю подпись порционника. Обычная
+    /// сводка важнее пожарной: в ней дежурную м/с выбирают вручную. Если строки
+    /// сводки нет или поле пустое — берём дежурных сестёр пожарной сводки
+    /// за текущие сутки. Несколько ФИО печатаются через запятую.
+    /// </summary>
+    private void RefreshPortionDutyNurse()
+    {
+        var fromReport = DepReports
+            .GetByNumberNoTracking(DepartmentId, Calendar.Today)?
+            .dutyNurse;
+
+        if (!string.IsNullOrWhiteSpace(fromReport))
+        {
+            PortionDutyNurse = fromReport.Trim();
+            return;
+        }
+
+        var names = DutyNurses
+            .GetForDepartment(DepartmentId)
+            .Select(n => (n.name ?? string.Empty).Trim())
+            .Where(n => n.Length > 0)
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        PortionDutyNurse = names.Count == 0 ? string.Empty : string.Join(", ", names);
+    }
+
+    /// <summary>
     /// Код МКБ для колонки «Диагноз»: только код, без названия. У исторических
     /// записей код выводится из текста; если это невозможно — «—».
     /// </summary>
@@ -361,13 +596,13 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         PatientDiagnosis.CodeFor(patient.MkbCode, patient.Diagnos) ?? "—";
 
     /// <summary>
-    /// У кого-то в отделении не назначен стол — при уходе со страницы показываем
+    /// У кого-то в отделении не назначена диета — при уходе со страницы показываем
     /// НЕ блокирующее предупреждение: уйти без заполнения или остаться и назначить.
     /// Учитываются и пациенты вне палат: они тоже на этой странице.
     /// </summary>
     public bool HasUnsetDiets => DepartmentPatients.Any(p => p.Diet is null);
 
-    /// <summary>Переход внутри приложения при незаполненных столах — через подтверждение.</summary>
+    /// <summary>Переход внутри приложения при незаполненных диетах — через подтверждение.</summary>
     private async Task OnInternalNavigation(LocationChangingContext context)
     {
         if (!HasUnsetDiets)
@@ -454,7 +689,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    // --- обновление пациентов из витрины «Самсона» (разрез 3) ---
+    // --- обновление пациентов из витрины МИАС (разрез 3) ---
 
     /// <summary>
     /// Вызывается полосой <see cref="DailyReport.Components.Shared.MartRefreshBar"/> после УСПЕШНОГО обновления

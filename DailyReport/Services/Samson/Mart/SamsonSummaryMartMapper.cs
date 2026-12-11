@@ -79,7 +79,7 @@ namespace DailyReport.Services.Samson.Mart
             if (record.SnapshotAt is null || record.SnapshotAt == default)
             {
                 throw new InvalidOperationException(
-                    "В витрине «Самсона» пустое время фиксации данных (snapshot_at). Импорт не выполнен.");
+                    "В витрине МИАС пустое время фиксации данных (snapshot_at). Импорт не выполнен.");
             }
 
             return new SamsonMartRow
@@ -147,7 +147,7 @@ namespace DailyReport.Services.Samson.Mart
             if (value is < int.MinValue or > int.MaxValue)
             {
                 throw new InvalidOperationException(
-                    $"В витрине «Самсона» значение колонки {column} ({value}) не помещается " +
+                    $"В витрине МИАС значение колонки {column} ({value}) не помещается " +
                     "в наш тип идентификатора. Импорт не выполнен.");
             }
 
