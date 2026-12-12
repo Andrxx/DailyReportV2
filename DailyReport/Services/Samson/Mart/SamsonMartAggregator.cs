@@ -347,11 +347,15 @@ namespace DailyReport.Services.Samson.Mart
                     BirthDate = r.BirthDate,
                     MkbCode = string.IsNullOrWhiteSpace(r.MkbCode) ? null : r.MkbCode.Trim(),
                     MkbText = string.IsNullOrWhiteSpace(r.MkbText) ? null : r.MkbText.Trim(),
+                    Transportability = string.IsNullOrWhiteSpace(r.Transportability) ? null : r.Transportability.Trim(),
                     AdmissionDate = r.AdmissionDate,
                     // Ухаживающий — это needs_care (заполнен caregiver в витрине).
                     // Статус («нуждается в уходе», «военнослужащий», соцстатусы) витрина
                     // пока не отдаёт: поле остаётся null, ручной выбор не затирается.
                     HasCaregiver = r.NeedsCare,
+                    // Патронаж — отдельный признак витрины; только он даёт питание
+                    // ухаживающему в порционнике.
+                    HasPatronage = r.CareDisordered,
                     VitrinaStatusCodes = null
                 })
                 .ToList();
@@ -525,15 +529,24 @@ namespace DailyReport.Services.Samson.Mart
 
         public string? MkbText { get; init; }
 
+        /// <summary>Код транспортабельности из витрины: ambulatory / transportable / non_transportable.</summary>
+        public string? Transportability { get; init; }
+
         public DateOnly? AdmissionDate { get; init; }
 
         /// <summary>
-        /// Ухаживающий (<c>needs_care</c>: у пациента заполнен caregiver). <c>null</c> — в
-        /// витрине признак не размечен, сохранённое значение не трогаем. Порцию ОВД в
-        /// порционнике даёт ребёнку младше 4 лет автоматически, а с 4 лет — только
-        /// со статусом «нуждается в уходе» (выбирается вручную).
+        /// Ухаживающий (<c>needs_care</c>: у пациента заполнен caregiver). Сохраняется
+        /// всегда, но на питание больше не влияет: порцию ухаживающего даёт только
+        /// патронаж.
         /// </summary>
         public bool? HasCaregiver { get; init; }
+
+        /// <summary>
+        /// Патронаж (<c>patronage</c> в витрине). <c>null</c> — в витрине не размечен,
+        /// сохранённое значение не трогаем. Это единственный признак, по которому
+        /// ухаживающий получает порцию ОВД в порционнике.
+        /// </summary>
+        public bool? HasPatronage { get; init; }
 
         /// <summary>
         /// Витринные статусы пациента (беременность, соцстатусы). В текущей витрине

@@ -52,6 +52,14 @@ namespace DailyReport.Services.PatientStatuses
             },
             new PatientStatusDefinition
             {
+                Code = "diabetes",
+                Label = "Сахарный диабет",
+                Order = 45,
+                Portion = PatientStatusPortion.None,
+                Source = PatientStatusSource.Manual
+            },
+            new PatientStatusDefinition
+            {
                 Code = "pregnant",
                 Label = "Беременная",
                 Order = 50,

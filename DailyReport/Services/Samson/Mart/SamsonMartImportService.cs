@@ -3,6 +3,7 @@ using DailyReport.Models.Reports;
 using DailyReport.Models.WardsModels;
 using DailyReport.Services.Reporting;
 using DailyReport.Services.Reports;
+using DailyReport.Services.Transportability;
 using DailyReport.Services.Wards;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,7 +33,6 @@ namespace DailyReport.Services.Samson.Mart
         private static readonly string[] Arrivals = { "new", "from_other_mo", "transfer_in" };
         private static readonly string[] Departures = { "home", "to_other_mo", "transfer_ward", "died" };
         private static readonly string[] OxygenTypes = { "ivl", "nivl", "nivl_vpo", "nivl_mask", "face_mask" };
-        private static readonly string[] TransportabilityTypes = { "ambulatory", "transportable", "non_transportable" };
 
         private readonly ISamsonMartReader _reader;
         private readonly SamsonMartAggregator _aggregator;
@@ -44,6 +44,7 @@ namespace DailyReport.Services.Samson.Mart
         private readonly ApplicationContext _context;
         private readonly ReportingCalendar _calendar;
         private readonly FireReportingCalendar _fireCalendar;
+        private readonly TransportabilityCatalog _transportability;
 
         public SamsonMartImportService(
             ISamsonMartReader reader,
@@ -55,7 +56,8 @@ namespace DailyReport.Services.Samson.Mart
             SamsonPatientErrorStore patientErrors,
             ApplicationContext context,
             ReportingCalendar calendar,
-            FireReportingCalendar fireCalendar)
+            FireReportingCalendar fireCalendar,
+            TransportabilityCatalog transportability)
         {
             _reader = reader;
             _aggregator = aggregator;
@@ -67,6 +69,7 @@ namespace DailyReport.Services.Samson.Mart
             _context = context;
             _calendar = calendar;
             _fireCalendar = fireCalendar;
+            _transportability = transportability;
         }
 
         // ------------------------------------------------------------------
@@ -510,8 +513,10 @@ namespace DailyReport.Services.Samson.Mart
                         sAge = age,
                         Diagnos = row.MkbText ?? string.Empty,
                         MkbCode = row.MkbCode,
+                        Transportability = NormalizeTransportability(row.Transportability),
                         HospitalisationDate = admission.ToDateTime(TimeOnly.MinValue),
-                        HasCaregiver = row.HasCaregiver ?? false
+                        HasCaregiver = row.HasCaregiver ?? false,
+                        HasPatronage = row.HasPatronage ?? false
                     };
 
                     if (_patients.Add(patient, allowUnplaced: true, out var addError))
@@ -548,6 +553,7 @@ namespace DailyReport.Services.Samson.Mart
                     Male = row.Sex ?? current.Male,
                     sAge = age,
                     Diagnos = row.MkbText ?? current.Diagnos,
+                    Transportability = NormalizeTransportability(row.Transportability),
                     // Дата госпитализации фиксируется при оформлении: в витрине её может
                     // не быть, тогда оставляем сохранённую, а не подставляем сегодняшнюю.
                     HospitalisationDate = row.AdmissionDate is DateOnly date
@@ -574,6 +580,13 @@ namespace DailyReport.Services.Samson.Mart
                 if (row.HasCaregiver is bool hasCaregiver)
                 {
                     _patients.SetHasCaregiver(current.Id, hasCaregiver);
+                }
+
+                // Патронаж (patronage) — отдельное поле и единственный признак,
+                // по которому ухаживающий получает питание. null — не трогаем.
+                if (row.HasPatronage is bool hasPatronage)
+                {
+                    _patients.SetHasPatronage(current.Id, hasPatronage);
                 }
 
                 // Статусы пациента: пока витрина их не отдаёт (null), ручной набор
@@ -706,7 +719,7 @@ namespace DailyReport.Services.Samson.Mart
         /// либо <c>null</c>. Предупреждения (нет <c>status_at</c> у выбывшего) сюда
         /// не входят: они не блокируют импорт.
         /// </summary>
-        private static string? ValidateSlice(SamsonMartSlice slice)
+        private string? ValidateSlice(SamsonMartSlice slice)
         {
             if (slice.Rows.Count == 0)
             {
@@ -766,7 +779,7 @@ namespace DailyReport.Services.Samson.Mart
                 }
 
                 var transport = Normalize(row.Transportability);
-                if (transport is not null && !TransportabilityTypes.Contains(transport))
+                if (transport is not null && !_transportability.TryNormalize(transport, out _))
                 {
                     return $"Витрина: неизвестная transportability «{row.Transportability}» у пациента {row.PatientId}.";
                 }
@@ -777,6 +790,10 @@ namespace DailyReport.Services.Samson.Mart
 
         private static string? Normalize(string? value)
             => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
+
+        /// <summary>Код транспортабельности по справочнику; неизвестное значение — <c>null</c>.</summary>
+        private string? NormalizeTransportability(string? value)
+            => _transportability.TryNormalize(value, out var code) ? code : null;
 
         /// <summary>Код МКБ: единственное поле, которое обновление пациента не переносит.</summary>
         private void SetMkbCode(int patientId, string? mkbCode)

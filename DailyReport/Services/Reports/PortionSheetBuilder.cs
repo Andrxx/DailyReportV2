@@ -15,10 +15,11 @@ namespace DailyReport.Services.Reports
     /// - дети до года распределяются по колонкам-возрастам: до 6 мес. — «0-6мес»,
     ///   6–12 мес. — «6-12мес», а при безмолочной диете — «6-12 мес б/м»;
     /// - «Всего:» — сумма трёх блоков; «Кол-во больных» — только пациенты;
-    /// - ухаживающий (`HasCaregiver`, в витрине — `needs_care`) даёт порцию ОВД в
-    ///   блоке финансирования пациента: ребёнку младше 4 лет — по одному признаку
-    ///   ухаживающего, начиная с 4 лет и взрослым — только при статусе с эффектом
-    ///   <see cref="PatientStatusPortion.Caregiver"/> («нуждается в уходе»);
+    /// - ухаживающий получает порцию ОВД в блоке финансирования пациента только
+    ///   при заполненном патронаже (<see cref="Patient.HasPatronage"/>); возраст,
+    ///   статус «нуждается в уходе» и <see cref="Patient.HasCaregiver"/> не
+    ///   учитываются. Старый расчёт (<see cref="CaregiverGetsMeal"/>) оставлен
+    ///   устаревшим фоллбэком;
     ///   в «Кол-во больных» и возрастные строки ухаживающий не входит;
     /// - статус с эффектом <see cref="PatientStatusPortion.Military"/> заполняет строку
     ///   «В т.ч. военные» платного блока: это подытог пациента, отдельной порции не
@@ -37,7 +38,9 @@ namespace DailyReport.Services.Reports
 
         /// <summary>
         /// До 4 лет ухаживающему порция положена по одному признаку `HasCaregiver`;
-        /// с 4 лет нужен ещё статус с эффектом Caregiver. Значение — в месяцах.
+        /// с 4 лет нужен ещё статус с эффектом Caregiver. Используется только
+        /// устаревшим <see cref="CaregiverGetsMeal"/>; актуальное правило — патронаж.
+        /// Значение — в месяцах.
         /// </summary>
         public const int CaregiverMaxAgeMonths = 4 * 12;
 
@@ -53,12 +56,24 @@ namespace DailyReport.Services.Reports
         }
 
         /// <summary>
-        /// Положено ли ухаживающему питание (порция ОВД). Нужны одновременно:
-        /// у пациента есть ухаживающий и задано финансирование (без него питание
-        /// не заказывается вовсе), а также возраст младше 4 лет либо статус
-        /// с эффектом <see cref="PatientStatusPortion.Caregiver"/>.
-        /// Общее правило для порционника и печатного списка пациентов.
+        /// Актуальное правило (12.12.2026): ухаживающему питание положено только
+        /// при заполненном патронаже (<see cref="Patient.HasPatronage"/>). Возраст,
+        /// статус «нуждается в уходе» и признак <see cref="Patient.HasCaregiver"/>
+        /// игнорируются. Финансирование — блок порционника: без него пациент не
+        /// попадает в бланк вовсе.
         /// </summary>
+        public static bool PatronageGetsMeal(Patient patient)
+            => patient.HasPatronage && patient.FundingType is not null;
+
+        /// <summary>
+        /// Устаревший расчёт ухаживающего (до 12.12.2026): <c>HasCaregiver</c> +
+        /// возраст младше 4 лет либо статус с эффектом
+        /// <see cref="PatientStatusPortion.Caregiver"/>. Оставлен как возможный
+        /// фоллбэк; в актуальном расчёте не используется — см.
+        /// <see cref="PatronageGetsMeal"/>.
+        /// </summary>
+        [Obsolete("Устаревший расчёт ухаживающего (HasCaregiver + возраст/статус). " +
+                  "Оставлен как фоллбэк; актуально PatronageGetsMeal.")]
         public static bool CaregiverGetsMeal(Patient patient, PatientStatusCatalog statuses)
         {
             if (!patient.HasCaregiver || patient.FundingType is null)
@@ -91,8 +106,8 @@ namespace DailyReport.Services.Reports
                 var hasAge = PatientAge.TryGetTotalMonths(patient, out var months);
 
                 // Ухаживающий получает ОВД в блоке финансирования пациента независимо
-                // от диеты самого пациента (правило общее с печатным списком пациентов).
-                if (CaregiverGetsMeal(patient, statuses))
+                // от диеты самого пациента. Актуальное правило — только патронаж.
+                if (PatronageGetsMeal(patient))
                 {
                     AddCaregiver(data, funding);
                 }

@@ -18,7 +18,7 @@
         @Patient.Name
         @if (ShowsCareBadge)
         {
-            <span class="samson-care-badge" title="Ухаживающий: до 4 лет или статус «нуждается в уходе» — в порционник добавляется порция ОВД">уход</span>
+            <span class="samson-care-badge" title="Патронаж: ухаживающему добавляется порция ОВД в порционник">уход</span>
         }
     </td>
     <td data-label="Возраст">@Patient.sAge</td>
@@ -165,23 +165,10 @@
 
     /// <summary>
     /// Бейдж «уход» показывается ровно тогда, когда ухаживающий попадёт в порционник:
-    /// есть ухаживающий, задано финансирование и пациент младше 4 лет либо имеет
-    /// статус с эффектом Caregiver.
+    /// заполнен патронаж и задано финансирование. Старое правило (возраст/статус)
+    /// больше не используется.
     /// </summary>
-    private bool ShowsCareBadge
-    {
-        get
-        {
-            if (!Patient.HasCaregiver || Patient.FundingType is null)
-            {
-                return false;
-            }
-
-            return Statuses.HasPortion(Patient.StatusCodes, PatientStatusPortion.Caregiver)
-                || (PatientAge.TryGetTotalMonths(Patient, out var months)
-                    && months < PortionSheetBuilder.CaregiverMaxAgeMonths);
-        }
-    }
+    private bool ShowsCareBadge => PortionSheetBuilder.PatronageGetsMeal(Patient);
 
     private bool IsSelected(string code)
         => Patient.StatusCodes.Any(current => string.Equals(current, code, StringComparison.OrdinalIgnoreCase));

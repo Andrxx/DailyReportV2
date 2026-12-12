@@ -103,9 +103,11 @@ namespace DailyReport.Services.Wards
 
         /// <summary>
         /// Правка пациента. <c>Age</c>/<c>AgeMonts</c>/<c>IsDisodered</c>/<c>Diet</c>/
-        /// <c>FundingType</c>/<c>HasCaregiver</c>/<c>StatusCodes</c>/<c>CanLeave</c>/
-        /// <c>CanVisit</c> сохраняются исходными — форма палат их не редактирует (диета,
-        /// финансирование, уход, статусы и разрешения меняются отдельными методами).
+        /// <c>FundingType</c>/<c>HasCaregiver</c>/<c>HasPatronage</c>/<c>StatusCodes</c>/
+        /// <c>CanLeave</c>/<c>Visit</c> сохраняются исходными — форма палат их не
+        /// редактирует (диета, финансирование, уход, статусы и разрешения меняются
+        /// отдельными методами). Транспортабельность пишется только при
+        /// <paramref name="allowUnplaced"/> (импорт из витрины МИАС).
         /// </summary>
         public bool Update(Patient patient, out string error)
             => Update(patient, allowUnplaced: false, out error);
@@ -153,8 +155,21 @@ namespace DailyReport.Services.Wards
             stored.HasCareRisk = patient.HasCareRisk;
             stored.IsUntochable = patient.IsUntochable;
 
+            // Транспортабельность принадлежит витрине: её переносит только импорт
+            // (allowUnplaced), ручная форма палат это поле не знает и не затирает.
+            if (allowUnplaced)
+            {
+                stored.Transportability = NormalizeOptional(patient.Transportability);
+            }
+
             _context.SaveChanges();
             return true;
+        }
+
+        private static string? NormalizeOptional(string? value)
+        {
+            var trimmed = value?.Trim();
+            return string.IsNullOrEmpty(trimmed) ? null : trimmed;
         }
 
         /// <summary>
@@ -291,11 +306,10 @@ namespace DailyReport.Services.Wards
         }
 
         /// <summary>
-        /// Признак ухаживающего (<c>needs_care</c> в витрине МИАС). Порционник
-        /// учитывает его ребёнку младше 4 лет автоматически, а с 4 лет — только вместе
-        /// со статусом с эффектом <c>Caregiver</c> («нуждается в уходе»).
-        /// Отдельный метод по той же причине, что и <see cref="SetDiet"/>: форма палат
-        /// о поле не знает и не должна затирать его при сохранении.
+        /// Признак ухаживающего (<c>needs_care</c> в витрине МИАС). Сохраняется
+        /// всегда, но на питание больше не влияет: порцию ухаживающего даёт только
+        /// патронаж (<see cref="SetHasPatronage"/>). Отдельный метод по той же
+        /// причине, что и <see cref="SetDiet"/>: форма палат о поле не знает.
         /// </summary>
         public bool SetHasCaregiver(int patientId, bool hasCaregiver)
         {
@@ -306,6 +320,24 @@ namespace DailyReport.Services.Wards
             }
 
             stored.HasCaregiver = hasCaregiver;
+            _context.SaveChanges();
+            return true;
+        }
+
+        /// <summary>
+        /// Патронаж (<c>patronage</c> в витрине МИАС) — единственный признак, по
+        /// которому ухаживающий получает питание. Отдельный метод, чтобы форма
+        /// палат не затирала значение при сохранении.
+        /// </summary>
+        public bool SetHasPatronage(int patientId, bool hasPatronage)
+        {
+            var stored = _context.Patients.FirstOrDefault(p => p.Id == patientId);
+            if (stored is null || stored.HasPatronage == hasPatronage)
+            {
+                return stored is not null;
+            }
+
+            stored.HasPatronage = hasPatronage;
             _context.SaveChanges();
             return true;
         }

@@ -1,5 +1,6 @@
 using System.Data;
 using DailyReport.Services.Reporting;
+using DailyReport.Services.Transportability;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -73,13 +74,16 @@ namespace DailyReport.Services.Samson.Mart
 
         private readonly SamsonOptions _options;
         private readonly ReportingCalendar _calendar;
+        private readonly TransportabilityCatalog _transportability;
 
         public SamsonMartConnector(
             IOptions<SamsonOptions> options,
-            ReportingCalendar calendar)
+            ReportingCalendar calendar,
+            TransportabilityCatalog transportability)
         {
             _options = options.Value;
             _calendar = calendar;
+            _transportability = transportability;
         }
 
         public async Task<SamsonMartReadResult> ReadAsync(
@@ -273,7 +277,7 @@ namespace DailyReport.Services.Samson.Mart
                 OxygenType = null,
 
                 // status_text — транспортабельность, а не статус пациента.
-                Transportability = ClassifyTransportability(
+                Transportability = MapTransportability(
                     ReadText(reader, ordinals.StatusText)),
 
                 IsPregnant = ReadPregnancy(reader, ordinals.PregnancyWeek),
@@ -426,36 +430,12 @@ namespace DailyReport.Services.Samson.Mart
         }
 
         /// <summary>
-        /// <c>status_text</c> реальной витрины — ТРАНСПОРТАБЕЛЬНОСТЬ. Незнакомый текст
-        /// не угадывается: значение остаётся <c>null</c> («данных нет»), ручной ввод
-        /// не затирается. Проверка «не трансп» идёт ПЕРВОЙ: «не транспортабельный»
-        /// содержит «транспортабельный».
+        /// <c>status_text</c> реальной витрины — ТРАНСПОРТАБЕЛЬНОСТЬ. Код берётся
+        /// из справочника <c>Transportability</c> по <c>SourceValues</c>; незнакомый
+        /// текст не угадывается и даёт <c>null</c> («данных нет»).
         /// </summary>
-        private static string? ClassifyTransportability(string? text)
-        {
-            var value = text?.Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(value))
-            {
-                return null;
-            }
-
-            if (value.Contains("не трансп"))
-            {
-                return "non_transportable";
-            }
-
-            if (value.Contains("амбулатор"))
-            {
-                return "ambulatory";
-            }
-
-            if (value.Contains("транспорт"))
-            {
-                return "transportable";
-            }
-
-            return null;
-        }
+        private string? MapTransportability(string? text)
+            => _transportability.TryResolveSource(text, out var code) ? code : null;
 
         private static string? ReadText(NpgsqlDataReader reader, int ordinal)
             => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);

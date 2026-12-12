@@ -138,10 +138,9 @@ public static class PatientListSheetBuilder
                 Diet = PatientDietCatalog.Label(patient.Diet)
             });
 
-            // Ухаживающему питание положено по тому же правилу, что и порция
-            // в порционнике: до 4 лет — по признаку ухаживающего, с 4 лет —
-            // со статусом «нуждается в уходе»; без финансирования питания нет.
-            if (PortionSheetBuilder.CaregiverGetsMeal(patient, statuses))
+            // Ухаживающему питание положено по тому же правилу, что и в порционнике:
+            // только при патронаже; без финансирования питания нет.
+            if (PortionSheetBuilder.PatronageGetsMeal(patient))
             {
                 rows.Add(new PatientListRow
                 {

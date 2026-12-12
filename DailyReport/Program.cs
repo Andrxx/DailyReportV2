@@ -11,6 +11,7 @@ using DailyReport.Services.Samson;
 using DailyReport.Services.Samson.Mart;
 using DailyReport.Services.Samson.Refresh;
 using DailyReport.Services.Security;
+using DailyReport.Services.Transportability;
 using DailyReport.Services.Wards;
 using Microsoft.EntityFrameworkCore;
 
@@ -45,6 +46,16 @@ var patientStatuses = builder.Configuration
 builder.Services.AddSingleton(sp => new PatientStatusCatalog(
     patientStatuses,
     sp.GetRequiredService<ILogger<PatientStatusCatalog>>()));
+
+// Справочник транспортабельности: коды и подписи живут в appsettings.json
+// (секция Transportability). В Patients хранится строковый код, поэтому
+// добавление значения не требует миграции.
+var transportability = builder.Configuration
+    .GetSection("Transportability")
+    .Get<TransportabilityOptions>();
+builder.Services.AddSingleton(sp => new TransportabilityCatalog(
+    transportability,
+    sp.GetRequiredService<ILogger<TransportabilityCatalog>>()));
 
 // раздел «Документация»: печатные формы отделений (первый документ — порционник)
 builder.Services.AddScoped<MenuDocumentService>();
