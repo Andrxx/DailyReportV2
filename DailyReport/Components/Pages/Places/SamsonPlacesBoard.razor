@@ -232,10 +232,21 @@
         </div>
     }
 
+    @* Сообщение по кнопке снимка: показываем рядом с кнопками, а не в шапке
+       страницы, иначе при нажатии «ничего не происходит». *@
+    @if (!string.IsNullOrEmpty(PortionSnapshotMessage))
+    {
+        <div class="print-warning report-no-print" id="portion-snapshot-warning" role="alert" tabindex="-1">
+            <div class="print-warning-title">Порционник за прошедшие сутки</div>
+            <div class="print-warning-text">@PortionSnapshotMessage</div>
+        </div>
+    }
+
     <div class="visit-bar report-no-print">
         <button type="button" class="fluent-btn-accent" @onclick="PrintVisitSheet">Лист посещения</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPatientList">Список пациентов</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintStateSheet">Лист состояния</button>
+        <button type="button" class="fluent-btn-standard" @onclick="PrintPortionSnapshot">Порционник на @PortionDocumentDateText</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPortionSheet">Печать порционника для пищеблока</button>
     </div>
 
@@ -481,10 +492,10 @@
                     var shade = row.Kind is PortionRowKind.Total or PortionRowKind.ChildrenSubtotal;
                     <tr class="@(shade ? "portion-row--shade" : null) @(row.Kind == PortionRowKind.Total ? "portion-row--total" : null)">
                         <th scope="row" class="portion-row-label">@row.Label</th>
-                        <td class="portion-cell">@PortionValue(PortionData.Count(r))</td>
+                        <td class="portion-cell">@PortionValue(PortionPrintData.Count(r))</td>
                         @for (var c = 0; c < PatientDietCatalog.PortionSheetDietColumns.Count; c++)
                         {
-                            <td class="portion-cell">@PortionValue(PortionData.Diet(r, c))</td>
+                            <td class="portion-cell">@PortionValue(PortionPrintData.Diet(r, c))</td>
                         }
                     </tr>
                 }

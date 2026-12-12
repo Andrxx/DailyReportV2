@@ -28,6 +28,8 @@ builder.Services.AddScoped<SummaryService>();
 builder.Services.AddScoped<AdmissionStatsService>();
 builder.Services.AddScoped<FireReportService>();
 builder.Services.AddScoped<DutyNurseService>();
+builder.Services.AddScoped<PortionDocumentService>();
+builder.Services.AddHostedService<PortionSnapshotBackgroundService>();
 builder.Services.AddScoped<PersonelService>();
 builder.Services.AddScoped<DutyService>();
 builder.Services.AddScoped<OutPatientService>();

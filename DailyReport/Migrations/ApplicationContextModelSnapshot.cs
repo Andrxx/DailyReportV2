@@ -490,6 +490,37 @@ partial class ApplicationContextModelSnapshot : ModelSnapshot
                 b.ToTable("DepReports");
             });
 
+        modelBuilder.Entity("DailyReport.Models.Reports.DocumentSnapshot", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Department")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("DocumentType")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("PayloadJson")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateOnly>("ReportDate")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DocumentType", "Department", "ReportDate")
+                    .IsUnique();
+
+                b.ToTable("Documents");
+            });
+
         modelBuilder.Entity("DailyReport.Models.Reports.FinalReport", b =>
             {
                 b.Property<int>("Id")

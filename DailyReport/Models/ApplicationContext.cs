@@ -25,6 +25,7 @@ namespace DailyReport.Models
         public DbSet<FireReport> FireReports { get; set; } = null!;
         public DbSet<Ward> Wards { get; set; } = null!;
         public DbSet<Patient> Patients  { get; set; } = null!;
+        public DbSet<DocumentSnapshot> Documents { get; set; } = null!;
         //public DbSet<LineEntity> Lines { get; set; } = null!;
         //public DbSet<LineType> LineTypes { get; set; } = null!;
         //public DbSet<ReportLine> ReportLines { get; set; } = null!;
@@ -62,6 +63,13 @@ namespace DailyReport.Models
                 // исторические строки с ReportDate IS NULL индексу не мешают: в SQLite
                 // значения NULL в уникальном индексе считаются различными.
                 entity.HasIndex(e => new { e.DepNumber, e.ReportDate }).IsUnique();
+            });
+
+            modelBuilder.Entity<DocumentSnapshot>(entity =>
+            {
+                entity.ToTable("Documents");
+                // Один документ каждого типа на отделение в отчётные сутки.
+                entity.HasIndex(e => new { e.DocumentType, e.Department, e.ReportDate }).IsUnique();
             });
         }
 

@@ -135,6 +135,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     [Inject] private DutyNurseService DutyNurses { get; set; } = default!;
 
+    [Inject] private PortionDocumentService PortionDocuments { get; set; } = default!;
+
     [Inject] private IConfiguration Configuration { get; set; } = default!;
 
     /// <summary>
@@ -234,12 +236,30 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     /// </summary>
     public string PrintOrganization => Configuration["Printing:Organization"] ?? string.Empty;
 
-    /// <summary>Разложенные по строкам и колонкам значения печатного порционника.</summary>
+    /// <summary>Разложенные по строкам и колонкам значения печатного порционника (текущие данные).</summary>
     public PortionSheetData PortionData { get; private set; } = new();
 
     /// <summary>
-    /// Дата в шапке порционника: следующее число от текущих УЧЁТНЫХ СУТОК
-    /// (граница 07:00), а не от календарной даты. Пересчитывается в момент печати.
+    /// Данные, которые сейчас выведены в скрытом бланке порционника. Для печати
+    /// по текущим данным — <see cref="PortionData"/>, для печати снимка — данные
+    /// из сохранённого JSON. Обновляются до вызова печати.
+    /// </summary>
+    public PortionSheetData PortionPrintData { get; set; } = new();
+
+    /// <summary>
+    /// Подпись кнопки снимка: «Порционник на 13.12.2026». Дата — текущее число;
+    /// данные берутся за предыдущие учётные сутки.
+    /// </summary>
+    public string PortionDocumentDateText =>
+        DateOnly.FromDateTime(Calendar.LocalNow).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>Признак «после рендера нужно вызвать печать порционника».</summary>
+    private bool _printRequested;
+
+    /// <summary>
+    /// Дата в шапке порционника (живая печать): следующее число от текущих УЧЁТНЫХ
+    /// СУТОК порционника (граница 06:00, <see cref="PortionSheetBuilder.DayCutoff"/>).
+    /// Для печати снимка дата берётся из сохранённого документа.
     /// </summary>
     public string PortionDateText { get; private set; } = string.Empty;
 
@@ -252,6 +272,12 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     public string PortionDutyNurse { get; private set; } = string.Empty;
 
     public string? Error { get; set; }
+
+    /// <summary>
+    /// Сообщение по кнопке «Порционник на …»: снимка нет, снимок повреждён или
+    /// не создана таблица. Показывается рядом с кнопками.
+    /// </summary>
+    public string? PortionSnapshotMessage { get; private set; }
 
     /// <summary>
     /// Пациенты витрины, которых не удалось сопоставить с нашими записями.
@@ -306,6 +332,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         StateSheetRows = StateSheetBuilder.Build(wards, patients, Calendar.Today);
 
         PortionData = PortionSheetBuilder.Build(patients, PatientStatuses);
+        PortionPrintData = PortionData;
 
         Cards = wards
             .Select(ward => new SamsonWardCard(ward, PatientsInWard(patients, ward.Number)))
@@ -529,21 +556,61 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         }
 
         Error = null;
+        PortionSnapshotMessage = null;
+        PortionPrintData = PortionData;
         RefreshPortionDutyNurse();
         RefreshPortionStamp();
+        _printRequested = true;
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Печать снимка порционника за предыдущие учётные сутки. Документ берётся
+    /// из таблицы <c>Documents</c>; в шапке — текущее число, данные — на 06:00
+    /// прошедших суток. Если снимка нет, показываем сообщение и ничего не печатаем.
+    /// </summary>
+    public async Task PrintPortionSnapshot()
+    {
+        var documentDate = DateOnly.FromDateTime(Calendar.LocalNow);
+        var reportDate = documentDate.AddDays(-1);
+
+        PortionSnapshotMessage = null;
+        Error = null;
+
+        PortionSnapshotPayload? payload;
 
         try
         {
-            await Js.InvokeVoidAsync("portionPrint", PortionDateText, PortionDutyNurse);
+            payload = await PortionDocuments.GetAsync(DepartmentId, reportDate);
         }
-        catch (JSDisconnectedException)
+        catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            // контур закрыт — печатать уже нечего
+            PortionSnapshotMessage =
+                "Таблица снимков документов не создана. Примените миграцию AddDocumentSnapshots " +
+                "(страница «Миграции») и повторите попытку.";
+            return;
         }
-        catch (JSException)
+        catch (Exception exception)
         {
-            // скрипт не загрузился (нет соединения со статикой) — молча выходим
+            PortionSnapshotMessage = $"Не удалось прочитать снимок порционника: {exception.Message}";
+            return;
         }
+
+        var data = payload?.ToData();
+        if (payload is null || data is null)
+        {
+            PortionSnapshotMessage =
+                $"Снимок порционника за {reportDate:dd.MM.yyyy} не сформирован. " +
+                "Напечатайте текущие данные или обратитесь к администратору.";
+            return;
+        }
+
+        PortionPrintData = data;
+        PortionDateText = (payload.DocumentDate != default ? payload.DocumentDate : documentDate)
+            .ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "г.";
+        PortionDutyNurse = payload.DutyNurse;
+        _printRequested = true;
+        StateHasChanged();
     }
 
     /// <summary>
@@ -711,14 +778,32 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (firstRender)
         {
-            return;
+            selfRef = DotNetObjectReference.Create(this);
+            dragger = await Js.InvokeAsync<IJSObjectReference>("import", "./js/placeDrag.js");
+            await dragger.InvokeVoidAsync("init", selfRef);
         }
 
-        selfRef = DotNetObjectReference.Create(this);
-        dragger = await Js.InvokeAsync<IJSObjectReference>("import", "./js/placeDrag.js");
-        await dragger.InvokeVoidAsync("init", selfRef);
+        // Печать запускаем после рендера, когда бланк уже содержит нужные данные
+        // (текущие или из снимка) и дату в шапке.
+        if (_printRequested)
+        {
+            _printRequested = false;
+
+            try
+            {
+                await Js.InvokeVoidAsync("portionPrint", PortionDateText, PortionDutyNurse);
+            }
+            catch (JSDisconnectedException)
+            {
+                // контур закрыт — печатать уже нечего
+            }
+            catch (JSException)
+            {
+                // скрипт не загрузился (нет соединения со статикой) — молча выходим
+            }
+        }
     }
 
     /// <summary>
