@@ -48,19 +48,14 @@
         hidden = [];
     }
 
-    window.portionPrint = function (timeText, dateText, dutyNurse) {
+    window.portionPrint = function (dateText, dutyNurse) {
         var sheet = document.getElementById('portion-print');
         if (!sheet) {
             return;
         }
 
-        // Фактическое время нажатия «Печать» приходит из C# (ReportingCalendar),
-        // а не берётся из часов браузера.
-        var time = sheet.querySelector('[data-portion-time]');
-        if (time && timeText) {
-            time.textContent = timeText;
-        }
-
+        // Дата следующего дня приходит из C# (ReportingCalendar), а не берётся
+        // из часов браузера: порционник печатается на завтра.
         var date = sheet.querySelector('[data-portion-date]');
         if (date && dateText) {
             date.textContent = dateText;

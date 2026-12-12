@@ -29,6 +29,13 @@ namespace DailyReport.Services.Reports
     public static class PortionSheetBuilder
     {
         /// <summary>
+        /// Граница учётных суток порционника — 06:00. Отличается от сводки, где
+        /// отсечка 07:00 оставлена как лаг на исправление ошибок. Порционнику лаг
+        /// не нужен: документ на следующие сутки должен быть готов к 06:00.
+        /// </summary>
+        public static readonly TimeOnly DayCutoff = new(6, 0);
+
+        /// <summary>
         /// До 4 лет ухаживающему порция положена по одному признаку `HasCaregiver`;
         /// с 4 лет нужен ещё статус с эффектом Caregiver. Значение — в месяцах.
         /// </summary>

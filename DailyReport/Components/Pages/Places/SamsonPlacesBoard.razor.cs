@@ -237,10 +237,11 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     /// <summary>Разложенные по строкам и колонкам значения печатного порционника.</summary>
     public PortionSheetData PortionData { get; private set; } = new();
 
-    /// <summary>Дата и время в шапке порционника; время обновляется в момент печати.</summary>
+    /// <summary>
+    /// Дата в шапке порционника: следующее число от текущих УЧЁТНЫХ СУТОК
+    /// (граница 07:00), а не от календарной даты. Пересчитывается в момент печати.
+    /// </summary>
     public string PortionDateText { get; private set; } = string.Empty;
-
-    public string PortionTimeText { get; private set; } = string.Empty;
 
     /// <summary>
     /// ФИО дежурной медсестры для нижней подписи порционника. Сначала берётся
@@ -507,10 +508,11 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     /// <summary>
     /// Печать бланка «Порционник» (форма № 1-84): <c>wwwroot/js/portionprint.js</c>
-    /// показывает скрытый бланк, подставляет фактическое время печати и вызывает
-    /// печать. Значения считаются <see cref="PortionSheetBuilder"/>. Если у части
-    /// пациентов не заполнены диета/финансирование или не разбирается возраст,
-    /// печать не открывается: предупреждение над кнопкой подсвечивается.
+    /// показывает скрытый бланк, подставляет дату следующего дня (порционник
+    /// печатается на завтра) и вызывает печать. Значения считаются
+    /// <see cref="PortionSheetBuilder"/>. Если у части пациентов не заполнены
+    /// диета/финансирование или не разбирается возраст, печать не открывается:
+    /// предупреждение над кнопкой подсвечивается.
     /// </summary>
     public async Task PrintPortionSheet()
     {
@@ -532,7 +534,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
         try
         {
-            await Js.InvokeVoidAsync("portionPrint", PortionTimeText, PortionDateText, PortionDutyNurse);
+            await Js.InvokeVoidAsync("portionPrint", PortionDateText, PortionDutyNurse);
         }
         catch (JSDisconnectedException)
         {
@@ -627,12 +629,21 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     public static string PortionValue(int value) =>
         value == 0 ? string.Empty : value.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Фактическое время нажатия «Печать» для шапки порционника.</summary>
+    /// <summary>
+    /// Дата в шапке порционника — следующее число от ТЕКУЩИХ УЧЁТНЫХ СУТОК
+    /// порционника (граница 06:00, <see cref="PortionSheetBuilder.DayCutoff"/>),
+    /// а не от календарной даты и не от отсечки сводки 07:00.
+    /// Пример: в 03:00 13.12 учётные сутки ещё 12.12, поэтому печатается 13.12;
+    /// с 06:00 13.12 учётные сутки сменятся на 13.12 и будет печататься 14.12.
+    /// Техническое время создания в бланк не выводится.
+    /// </summary>
     private void RefreshPortionStamp()
     {
-        var now = Calendar.LocalNow;
-        PortionTimeText = now.ToString("HH:mm", CultureInfo.InvariantCulture);
-        PortionDateText = now.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "г.";
+        var nextDay = Calendar
+            .GetReportDay(DateTimeOffset.Now, PortionSheetBuilder.DayCutoff)
+            .AddDays(1);
+
+        PortionDateText = nextDay.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "г.";
     }
 
     /// <summary>

@@ -3402,8 +3402,8 @@ html.dark {
 }
 
 /* Ширина листа: A4 210 мм минус поля 8 мм слева и справа = 194 мм.
-   Палата 9 + возраст 16 + статус 32 + МКБ 16 + стол 20 = 93 мм,
-   остаток (~101 мм) — ФИО. */
+   Палата 9 + возраст 16 + статус 32 + стол 20 = 77 мм,
+   остаток (~117 мм) — ФИО. */
 .patient-list-table {
     width: 100%;
     table-layout: fixed;
@@ -3462,10 +3462,6 @@ html.dark {
     width: 32mm;
 }
 
-.patient-list-col-diagnos {
-    width: 16mm;
-}
-
 .patient-list-col-diet {
     width: 20mm;
 }
@@ -3477,7 +3473,6 @@ html.dark {
 }
 
 .patient-list-age,
-.patient-list-diagnos,
 .patient-list-diet {
     text-align: center;
 }

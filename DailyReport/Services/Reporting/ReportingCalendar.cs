@@ -34,9 +34,19 @@ namespace DailyReport.Services.Reporting
         /// </summary>
         public DateOnly GetReportDay(DateTimeOffset instant)
         {
+            return GetReportDay(instant, _dayCutoff);
+        }
+
+        /// <summary>
+        /// Отчётная дата для произвольной границы суток. Нужна документам со своей
+        /// отсечкой: у порционника учётные сутки заканчиваются в 06:00, а у сводки
+        /// остаётся 07:00 (лаг на исправление ошибок).
+        /// </summary>
+        public DateOnly GetReportDay(DateTimeOffset instant, TimeOnly cutoff)
+        {
             var local = TimeZoneInfo.ConvertTime(instant, _timeZone);
             var day = new DateOnly(local.Year, local.Month, local.Day);
-            return local.TimeOfDay < _dayCutoff.ToTimeSpan() ? day.AddDays(-1) : day;
+            return local.TimeOfDay < cutoff.ToTimeSpan() ? day.AddDays(-1) : day;
         }
 
         /// <summary>

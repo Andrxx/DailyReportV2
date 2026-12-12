@@ -286,7 +286,7 @@
         </table>
     </div>
 
-    @* «Список пациентов»: палата, ФИО, возраст, статусы, код МКБ, стол.
+    @* «Список пациентов»: палата, ФИО, возраст, статусы, стол.
        Строк на палату — по числу мест, после пациента с ухаживающим — строка
        «ухаживающий» (только ОВД). Разметку печатает patientlistprint.js. *@
     <div class="patient-list-sheet" id="patient-list-print" aria-hidden="true">
@@ -306,7 +306,6 @@
                 <col class="patient-list-col-name" />
                 <col class="patient-list-col-age" />
                 <col class="patient-list-col-status" />
-                <col class="patient-list-col-diagnos" />
                 <col class="patient-list-col-diet" />
             </colgroup>
             <thead>
@@ -315,7 +314,6 @@
                     <th>ФИО больного</th>
                     <th>Возраст</th>
                     <th>Статус</th>
-                    <th>Код<br />МКБ</th>
                     <th>Стол</th>
                 </tr>
             </thead>
@@ -341,7 +339,6 @@
                                     <span class="patient-list-status-item">@row.Statuses[s]</span>
                                 }
                             </td>
-                            <td class="patient-list-diagnos">@row.DiagnosCode</td>
                             <td class="patient-list-diet">@row.Diet</td>
                         </tr>
                     }
@@ -438,7 +435,7 @@
                 </div>
             </div>
             <div class="portion-head-center">
-                <div class="portion-title">ПОРЦИОННИК <span data-portion-time>@PortionTimeText</span></div>
+                <div class="portion-title">ПОРЦИОННИК</div>
                 <div class="portion-subtitle">на питание больных <span data-portion-date>@PortionDateText</span></div>
             </div>
         </div>

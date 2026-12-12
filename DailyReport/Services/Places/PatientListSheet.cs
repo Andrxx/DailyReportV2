@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using DailyReport.Models.WardsModels;
 using DailyReport.Services.PatientStatuses;
 using DailyReport.Services.Reports;
-using DailyReport.Services.Wards;
 
 namespace DailyReport.Services.Places;
 
@@ -15,9 +14,6 @@ public sealed class PatientListRow
 
     /// <summary>Подписи статусов в порядке справочника; у одного пациента их может быть несколько.</summary>
     public IReadOnlyList<string> Statuses { get; init; } = Array.Empty<string>();
-
-    /// <summary>Код МКБ (без названия); пусто, если код не определён.</summary>
-    public string DiagnosCode { get; init; } = string.Empty;
 
     /// <summary>Стол (диета) из данных пациента; пусто, если не назначена.</summary>
     public string Diet { get; init; } = string.Empty;
@@ -42,7 +38,7 @@ public sealed class PatientListWard
 
 /// <summary>
 /// «Список пациентов» отделения (печатная форма по образцу отделения):
-/// палата, ФИО, возраст, статусы, код МКБ и стол.
+/// палата, ФИО, возраст, статусы и стол.
 ///
 /// Правила:
 /// - строк на палату столько, сколько в ней мест; пустые места печатаются пустыми
@@ -139,7 +135,6 @@ public static class PatientListSheetBuilder
                 Name = (patient.Name ?? string.Empty).Trim(),
                 Age = AgeText(patient),
                 Statuses = StatusLabels(patient, statuses),
-                DiagnosCode = PatientDiagnosis.CodeFor(patient.MkbCode, patient.Diagnos) ?? string.Empty,
                 Diet = PatientDietCatalog.Label(patient.Diet)
             });
 
