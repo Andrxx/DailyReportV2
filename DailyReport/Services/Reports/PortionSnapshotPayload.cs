@@ -12,7 +12,7 @@ namespace DailyReport.Services.Reports
     /// </summary>
     public sealed class PortionSnapshotPayload
     {
-        public int LayoutVersion { get; set; } = 1;
+        public int LayoutVersion { get; set; } = 2;
 
         /// <summary>Учётные сутки, за которые сформирован документ.</summary>
         public DateOnly ReportDate { get; set; }
@@ -68,7 +68,19 @@ namespace DailyReport.Services.Reports
         /// </summary>
         public PortionSheetData? ToData()
         {
-            if (LayoutVersion != 1 || Rows.Count != PortionSheetLayout.Rows.Count)
+            if (Rows.Count != PortionSheetLayout.Rows.Count)
+            {
+                return null;
+            }
+
+            var columnCount = Rows[0].Diets.Count;
+            var expected = PortionSheetLayout.DietColumnCount;
+
+            // Версия 1 — старый бланк с 9 колонками (последняя «зонд»). Читаем
+            // первые 8 колонок: колонка «зонд» из формы убрана.
+            var legacy = LayoutVersion == 1 && columnCount == 9;
+
+            if (!legacy && columnCount != expected)
             {
                 return null;
             }
@@ -79,14 +91,14 @@ namespace DailyReport.Services.Reports
             {
                 var snapshotRow = Rows[row];
 
-                if (snapshotRow.Diets.Count != PortionSheetLayout.DietColumnCount)
+                if (snapshotRow.Diets.Count != columnCount)
                 {
                     return null;
                 }
 
                 data.PatientCounts[row] = snapshotRow.Count;
 
-                for (var column = 0; column < snapshotRow.Diets.Count; column++)
+                for (var column = 0; column < expected; column++)
                 {
                     data.DietCounts[row, column] = snapshotRow.Diets[column];
                 }

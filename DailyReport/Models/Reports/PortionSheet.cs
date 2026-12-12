@@ -20,13 +20,13 @@ namespace DailyReport.Models.Reports
     public sealed record PortionRow(string Label, PortionRowKind Kind);
 
     /// <summary>
-    /// Раскладка печатного порционника: 27 строк и 9 колонок диет.
+    /// Раскладка печатного порционника: 27 строк и 8 колонок диет.
     /// Индексы строк используются разметкой и расчётом, чтобы не искать строки по тексту.
     /// </summary>
     public static class PortionSheetLayout
     {
         /// <summary>Колонок диет на бланке (без «Кол-во больных» и подписи строки).</summary>
-        public const int DietColumnCount = 9;
+        public const int DietColumnCount = 8;
 
         // --- индексы колонок диет (порядок — как в PatientDietCatalog.PortionSheetDietColumns) ---
         public const int DietOvd = 0;
@@ -38,7 +38,6 @@ namespace DailyReport.Models.Reports
         public const int DietAge0To6 = 5;
         public const int DietAge6To12 = 6;
         public const int DietAge6To12Bm = 7;
-        public const int DietProbe = 8;
 
         // --- индексы строк ---
         public const int Total = 0;
@@ -106,7 +105,7 @@ namespace DailyReport.Models.Reports
     }
 
     /// <summary>
-    /// Посчитанные значения бланка: <see cref="DietCounts"/> — 27 строк × 9 диет,
+    /// Посчитанные значения бланка: <see cref="DietCounts"/> — 27 строк × 8 диет,
     /// <see cref="PatientCounts"/> — колонка «Кол-во больных» по строкам.
     /// Ноль печатается пустой ячейкой, как на бумажном бланке.
     /// </summary>

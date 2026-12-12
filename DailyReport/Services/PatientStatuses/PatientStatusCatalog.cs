@@ -60,6 +60,14 @@ namespace DailyReport.Services.PatientStatuses
             },
             new PatientStatusDefinition
             {
+                Code = "probe_feeding",
+                Label = "Зондовое питание",
+                Order = 47,
+                Portion = PatientStatusPortion.None,
+                Source = PatientStatusSource.Manual
+            },
+            new PatientStatusDefinition
+            {
                 Code = "pregnant",
                 Label = "Беременная",
                 Order = 50,

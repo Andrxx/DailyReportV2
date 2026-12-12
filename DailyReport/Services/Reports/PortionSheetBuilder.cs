@@ -204,7 +204,6 @@ namespace DailyReport.Services.Reports
                 PatientDiet.Vbd9Bm => PortionSheetLayout.DietVbd9Bm,
                 PatientDiet.Shd => PortionSheetLayout.DietShd,
                 PatientDiet.ShdBm => PortionSheetLayout.DietShdBm,
-                PatientDiet.Probe => PortionSheetLayout.DietProbe,
                 _ => null
             };
         }

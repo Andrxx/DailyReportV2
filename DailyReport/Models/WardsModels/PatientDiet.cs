@@ -5,7 +5,7 @@ namespace DailyReport.Models.WardsModels
     /// Подписи дословно как на бланке. Возрастные колонки бланка
     /// («0-6мес», «6-12мес», «6-12 мес б/м») в выбор диеты НЕ входят — это не диеты,
     /// а возрастные группы (см. <see cref="PatientDietCatalog.PortionSheetDietColumns"/>).
-    /// Значения явные (1–6): в SQLite колонка <c>Patients.Diet</c> остаётся
+    /// Значения явные (1–5): в SQLite колонка <c>Patients.Diet</c> остаётся
     /// <c>INTEGER NULL</c>, схема не меняется. <c>null</c> — диета не назначена.
     /// </summary>
     public enum PatientDiet
@@ -23,10 +23,7 @@ namespace DailyReport.Models.WardsModels
         Shd = 4,
 
         /// <summary>ЩД б/м — безмолочная.</summary>
-        ShdBm = 5,
-
-        /// <summary>Зонд.</summary>
-        Probe = 6
+        ShdBm = 5
     }
 
     /// <summary>
@@ -36,22 +33,21 @@ namespace DailyReport.Models.WardsModels
     /// </summary>
     public static class PatientDietCatalog
     {
-        /// <summary>Выбираемые диеты в порядке бланка («зонд» — последняя).</summary>
+        /// <summary>Выбираемые диеты в порядке бланка.</summary>
         public static readonly IReadOnlyList<PatientDiet> All = new[]
         {
             PatientDiet.Ovd,
             PatientDiet.Vbd9,
             PatientDiet.Vbd9Bm,
             PatientDiet.Shd,
-            PatientDiet.ShdBm,
-            PatientDiet.Probe
+            PatientDiet.ShdBm
         };
 
         /// <summary>Подпись возрастной колонки, которую на бланке переносят на две строки.</summary>
         public const string Age6To12BmColumn = "6-12 мес б/м";
 
         /// <summary>
-        /// Колонки печатного бланка — 9 стандартных диет/возрастных групп.
+        /// Колонки печатного бланка — 8 стандартных диет/возрастных групп.
         /// Возрастные колонки есть только на бумаге, в выборе диеты пациента их нет.
         /// </summary>
         public static readonly IReadOnlyList<string> PortionSheetDietColumns = new[]
@@ -63,8 +59,7 @@ namespace DailyReport.Models.WardsModels
             "ЩД б/м",
             "0-6мес",
             "6-12мес",
-            Age6To12BmColumn,
-            "зонд"
+            Age6To12BmColumn
         };
 
         /// <summary>Подпись диеты дословно как на бланке. <c>null</c> — пустая строка.</summary>
@@ -75,7 +70,6 @@ namespace DailyReport.Models.WardsModels
             PatientDiet.Vbd9Bm => "ВБД 9 б/м",
             PatientDiet.Shd => "ЩД",
             PatientDiet.ShdBm => "ЩД б/м",
-            PatientDiet.Probe => "зонд",
             _ => string.Empty
         };
 
