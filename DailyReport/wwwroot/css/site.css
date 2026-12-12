@@ -3468,6 +3468,139 @@ html.dark {
 }
 
 /* ==========================================================================
+   Печатный «Лист состояния» отделения. Как и остальные документы, стоит под
+   доской: на экране скрыт, при печати показывается только он
+   (wwwroot/js/stateprint.js). A4 книжная, поля 6 мм.
+   ========================================================================== */
+
+.state-sheet {
+    display: none;
+    box-sizing: border-box;
+    width: 198mm;
+    max-width: 198mm;
+    color: #000000;
+    font-family: "Times New Roman", "Liberation Serif", serif;
+}
+
+.state-heading {
+    margin: 0 0 2mm;
+    text-align: center;
+}
+
+.state-title {
+    font-size: 13pt;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.state-subtitle {
+    margin-top: 0.5mm;
+    font-size: 10pt;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.state-date {
+    margin-top: 0.5mm;
+    font-size: 10pt;
+    line-height: 1.2;
+}
+
+/* Ширина листа: A4 210 мм минус поля 6 мм слева и справа = 198 мм.
+   Палата 8 + возраст 10 + МКБ 12 + КД 7 = 37 мм; измерения
+   3 × (9 + 7 + 12 + 10) = 114 мм; остаток (~47 мм) — ФИО. */
+.state-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 8pt;
+    line-height: 1.1;
+}
+
+.state-table thead {
+    display: table-header-group;
+}
+
+.state-table tbody tr {
+    height: 7mm;
+}
+
+.state-ward-group {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.state-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.state-table th,
+.state-table td {
+    padding: 0.3mm 0.5mm;
+    border: 0.5pt solid #000000;
+    text-align: left;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+
+.state-table thead th {
+    padding: 0.3mm 0.3mm;
+    font-size: 7.5pt;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.1;
+    white-space: normal;
+}
+
+.state-col-ward {
+    width: 8mm;
+}
+
+.state-col-age {
+    width: 10mm;
+}
+
+.state-col-mkb {
+    width: 12mm;
+}
+
+.state-col-kd {
+    width: 7mm;
+}
+
+.state-col-spo2 {
+    width: 9mm;
+}
+
+.state-col-temp {
+    width: 7mm;
+}
+
+.state-col-bp {
+    width: 12mm;
+}
+
+.state-col-glucose {
+    width: 10mm;
+}
+
+.state-ward {
+    font-weight: 600;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.state-age,
+.state-mkb,
+.state-kd {
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* ==========================================================================
    Порционник (форма № 1-84). Печатается отдельным print-скриптом
    wwwroot/js/portionprint.js: на экране бланк скрыт, при печати показывается
    только он. Расчёт: A4 книжная, поля 6 мм, 27 строк, 11 колонок.

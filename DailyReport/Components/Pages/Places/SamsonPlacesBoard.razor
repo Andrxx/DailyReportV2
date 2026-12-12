@@ -234,6 +234,7 @@
     <div class="visit-bar report-no-print">
         <button type="button" class="fluent-btn-accent" @onclick="PrintVisitSheet">Лист посещения</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPatientList">Список пациентов</button>
+        <button type="button" class="fluent-btn-standard" @onclick="PrintStateSheet">Лист состояния</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPortionSheet">Печать порционника для пищеблока</button>
     </div>
 
@@ -341,6 +342,80 @@
                             </td>
                             <td class="patient-list-diagnos">@row.DiagnosCode</td>
                             <td class="patient-list-diet">@row.Diet</td>
+                        </tr>
+                    }
+                </tbody>
+            }
+        </table>
+    </div>
+
+    @* «Лист состояния»: палата, ФИО, возраст, МКБ, койко-день и три блока
+       измерений (утро/день/вечер) по четыре колонки: SpO₂, Т, А/Д, глюкоза.
+       Бланк заполняют от руки; разметку печатает stateprint.js. *@
+    <div class="state-sheet" id="state-print" aria-hidden="true">
+        <div class="state-heading">
+            <div class="state-title">Лист состояния</div>
+            <div class="state-subtitle">@StateSheetDepartmentText</div>
+            <div class="state-date">@StateSheetDateText</div>
+        </div>
+
+        <table class="state-table">
+            <colgroup>
+                <col class="state-col-ward" />
+                <col class="state-col-name" />
+                <col class="state-col-age" />
+                <col class="state-col-mkb" />
+                <col class="state-col-kd" />
+                @for (var group = 0; group < 3; group++)
+                {
+                    <col class="state-col-spo2" />
+                    <col class="state-col-temp" />
+                    <col class="state-col-bp" />
+                    <col class="state-col-glucose" />
+                }
+            </colgroup>
+            <thead>
+                <tr>
+                    <th rowspan="2">№<br />бокса</th>
+                    <th rowspan="2">Ф.И.О.</th>
+                    <th rowspan="2">Возр.</th>
+                    <th rowspan="2">МКБ</th>
+                    <th rowspan="2">КД</th>
+                    <th colspan="4">Утро</th>
+                    <th colspan="4">День</th>
+                    <th colspan="4">Вечер</th>
+                </tr>
+                <tr>
+                    @for (var group = 0; group < 3; group++)
+                    {
+                        <th>SpO<sub>2</sub></th>
+                        <th>Т</th>
+                        <th>А/Д</th>
+                        <th>Глюк.<br />крови</th>
+                    }
+                </tr>
+            </thead>
+            @foreach (var ward in StateSheetRows)
+            {
+                @* Палата — отдельная tbody: не разрывается между страницами,
+                   иначе номер палаты (rowspan) остался бы на прошлом листе. *@
+                <tbody class="state-ward-group">
+                    @for (var i = 0; i < ward.Rows.Count; i++)
+                    {
+                        var row = ward.Rows[i];
+                        <tr>
+                            @if (i == 0)
+                            {
+                                <td class="state-ward" rowspan="@ward.Rows.Count">@ward.Ward</td>
+                            }
+                            <td class="state-name">@row.Name</td>
+                            <td class="state-age">@row.Age</td>
+                            <td class="state-mkb">@row.DiagnosCode</td>
+                            <td class="state-kd">@(row.IsEmpty ? string.Empty : row.BedDay.ToString())</td>
+                            @for (var cell = 0; cell < 12; cell++)
+                            {
+                                <td></td>
+                            }
                         </tr>
                     }
                 </tbody>

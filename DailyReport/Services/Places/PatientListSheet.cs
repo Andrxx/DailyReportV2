@@ -219,7 +219,8 @@ public static class PatientListSheetBuilder
     /// <summary>
     /// Номер палаты для колонки: у числовых — только число, у именованных —
     /// полный текст (переносится внутри ячейки). Без места — «—».
+    /// Общий для печатных документов отделения.
     /// </summary>
-    private static string WardText(string wardNumber)
+    internal static string WardText(string wardNumber)
         => wardNumber.Length == 0 ? "—" : wardNumber;
 }

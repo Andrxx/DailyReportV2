@@ -187,6 +187,54 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     public string PatientListDateText => Calendar.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// Палаты печатного «Листа состояния»: палата, ФИО, возраст, код МКБ, койко-день
+    /// и пустые ячейки измерений (утро/день/вечер). Строится там же, где
+    /// перечитываются пациенты, поэтому совпадает с доской.
+    /// </summary>
+    public IReadOnlyList<StateSheetWard> StateSheetRows { get; private set; } = Array.Empty<StateSheetWard>();
+
+    /// <summary>
+    /// Диапазон дат в шапке листа состояния: отчётные сутки и следующий день
+    /// («11–12 декабря 2026 г.»), как на бумажном бланке.
+    /// </summary>
+    public string StateSheetDateText
+    {
+        get
+        {
+            var from = Calendar.Today;
+            var to = from.AddDays(1);
+
+            if (from.Year == to.Year && from.Month == to.Month)
+            {
+                return $"{from.Day}–{to.Day} {MonthGenitive(to.Month)} {to.Year} г.";
+            }
+
+            if (from.Year == to.Year)
+            {
+                return $"{from.Day} {MonthGenitive(from.Month)} – {to.Day} {MonthGenitive(to.Month)} {to.Year} г.";
+            }
+
+            return $"{from.Day} {MonthGenitive(from.Month)} {from.Year} г. – {to.Day} {MonthGenitive(to.Month)} {to.Year} г.";
+        }
+    }
+
+    /// <summary>«Отделение № 1 — Первое отделение»: номер отчётного отделения и название.</summary>
+    public string StateSheetDepartmentText =>
+        string.IsNullOrWhiteSpace(Department?.Name)
+            ? $"Отделение № {DepartmentId}"
+            : $"Отделение № {DepartmentId} — {Department.Name}";
+
+    private static readonly string[] MonthsGenitive =
+    {
+        string.Empty,
+        "января", "февраля", "марта", "апреля", "мая", "июня",
+        "июля", "августа", "сентября", "октября", "ноября", "декабря"
+    };
+
+    private static string MonthGenitive(int month) =>
+        month is >= 1 and <= 12 ? MonthsGenitive[month] : string.Empty;
+
+    /// <summary>
     /// Организация в шапке печатных документов (секция <c>Printing</c> в
     /// appsettings.json). Пусто — шапка печатается без этой строки.
     /// </summary>
@@ -246,6 +294,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
             DepartmentPatients = new();
             VisitRows = Array.Empty<VisitSheetRow>();
             PatientListRows = Array.Empty<PatientListWard>();
+            StateSheetRows = Array.Empty<StateSheetWard>();
             PortionData = new PortionSheetData();
             return;
         }
@@ -258,6 +307,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         VisitRows = VisitSheetBuilder.Build(wards, patients);
 
         PatientListRows = PatientListSheetBuilder.Build(wards, patients, PatientStatuses);
+
+        StateSheetRows = StateSheetBuilder.Build(wards, patients, Calendar.Today);
 
         PortionData = PortionSheetBuilder.Build(patients, PatientStatuses);
 
@@ -419,6 +470,28 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         try
         {
             await Js.InvokeVoidAsync("patientListPrint");
+        }
+        catch (JSDisconnectedException)
+        {
+            // контур закрыт — печатать уже нечего
+        }
+        catch (JSException)
+        {
+            // скрипт не загрузился (нет соединения со статикой) — молча выходим
+        }
+    }
+
+    /// <summary>
+    /// Печать «Листа состояния»: <c>wwwroot/js/stateprint.js</c> показывает
+    /// скрытый документ, убирает доску и шапку, вызывает печать и после
+    /// <c>afterprint</c> возвращает страницу как было. Бланк заполняют от руки,
+    /// поэтому проверки диеты/финансирования здесь нет — печать не блокируется.
+    /// </summary>
+    public async Task PrintStateSheet()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("statePrint");
         }
         catch (JSDisconnectedException)
         {
