@@ -888,9 +888,6 @@ partial class ApplicationContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("CanLeave")
                     .HasColumnType("INTEGER");
 
-                b.Property<bool>("CanVisit")
-                    .HasColumnType("INTEGER");
-
                 b.Property<int>("Department")
                     .HasColumnType("INTEGER");
 
@@ -939,6 +936,9 @@ partial class ApplicationContextModelSnapshot : ModelSnapshot
                 b.PrimitiveCollection<string>("StatusCodes")
                     .IsRequired()
                     .HasColumnType("TEXT");
+
+                b.Property<int>("Visit")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("WardNumber")
                     .IsRequired()

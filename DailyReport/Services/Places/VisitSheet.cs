@@ -12,7 +12,7 @@ public sealed class VisitSheetRow
 
     public string Age { get; init; } = string.Empty;
 
-    /// <summary>«разрешено» / «запрещено»; пусто у свободного места.</summary>
+    /// <summary>Текст посещений: «разрешены», «смена ухаживающего»; у запрета — пусто.</summary>
     public string Visit { get; init; } = string.Empty;
 
     /// <summary>«запрещено», если выход запрещён; иначе пусто.</summary>
@@ -123,7 +123,7 @@ public static class VisitSheetBuilder
                         Ward = wardLabel,
                         Name = (patient.Name ?? string.Empty).Trim(),
                         Age = PatientAge.Format(patient),
-                        Visit = patient.CanVisit ? "разрешено" : "запрещено",
+                        Visit = PatientVisitCatalog.SheetText(patient.Visit),
                         Leave = patient.CanLeave ? string.Empty : "запрещено"
                     });
                 }

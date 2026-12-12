@@ -70,8 +70,13 @@ namespace DailyReport.Models.WardsModels
         /// </summary>
         public bool CanLeave { get; set; } = true;
 
-        /// <summary>Разрешено посещение. По умолчанию разрешено (true).</summary>
-        public bool CanVisit { get; set; } = true;
+        /// <summary>
+        /// Посещения пациента: запрещены (по умолчанию), разрешены или смена
+        /// ухаживающего. Заполняется на доске «Пациенты (Самсон)»; в форме палат
+        /// и при импорте витрины не меняется. В «Листе посещения» печатаются
+        /// только «разрешены» и «смена ухаживающего».
+        /// </summary>
+        public PatientVisit Visit { get; set; } = PatientVisit.Forbidden;
 
     }
 

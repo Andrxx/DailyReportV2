@@ -32,12 +32,6 @@ public enum SamsonPlaceStatus
     Closed
 }
 
-public enum PatientAccess
-{
-    Leave,
-    Visit
-}
-
 /// <summary>Бокс страницы «Пациенты (Самсон)»: пациенты и вычисляемые состояние/заполненность.</summary>
 public class SamsonWardCard
 {
@@ -420,15 +414,23 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     }
 
     /// <summary>
-    /// Разрешения пациента («разрешён выход», «разрешено посещение»). Пишутся
-    /// отдельным методом сервиса: форма палат об этих полях не знает.
+    /// Разрешён ли выход из отделения. Пишется отдельным методом сервиса:
+    /// форма палат об этом поле не знает.
     /// </summary>
-    public void SetAccess((int PatientId, PatientAccess Access, bool Value) change)
+    public void SetLeave((int PatientId, bool Value) change)
     {
-        var canLeave = change.Access == PatientAccess.Leave ? (bool?)change.Value : null;
-        var canVisit = change.Access == PatientAccess.Visit ? (bool?)change.Value : null;
+        Error = PatientService.SetAccess(change.PatientId, change.Value, null, out var error) ? null : error;
+        LoadCards();
+    }
 
-        Error = PatientService.SetAccess(change.PatientId, canLeave, canVisit, out var error) ? null : error;
+    /// <summary>
+    /// Посещения пациента: запрещены / разрешены / смена ухаживающего. Пишется
+    /// отдельным методом сервиса; в «Листе посещения» печатаются только два
+    /// последних варианта.
+    /// </summary>
+    public void SetVisit((int PatientId, PatientVisit Visit) change)
+    {
+        Error = PatientService.SetAccess(change.PatientId, null, change.Visit, out var error) ? null : error;
         LoadCards();
     }
 

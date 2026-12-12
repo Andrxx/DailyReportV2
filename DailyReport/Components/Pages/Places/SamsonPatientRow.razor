@@ -87,8 +87,17 @@
         <div class="samson-flags">
             <label class="samson-flag"><input type="checkbox" class="samson-access-leave"
                     checked="@Patient.CanLeave" @onchange="OnLeaveChangedAsync" /> разрешён выход</label>
-            <label class="samson-flag"><input type="checkbox" class="samson-access-visit"
-                    checked="@Patient.CanVisit" @onchange="OnVisitChangedAsync" /> разрешено посещение</label>
+            <label class="samson-visit-field">
+                <span class="samson-visit-label">Посещения</span>
+                <select class="fluent-input samson-visit"
+                        value="@((int)Patient.Visit)"
+                        @onchange="OnVisitChangedAsync">
+                    @foreach (var option in PatientVisitCatalog.Options)
+                    {
+                        <option value="@((int)option.Value)">@option.Label</option>
+                    }
+                </select>
+            </label>
         </div>
     </td>
 </tr>
@@ -108,7 +117,9 @@
 
     [Parameter] public EventCallback<(int PatientId, IReadOnlyList<string> Codes)> OnStatusesChanged { get; set; }
 
-    [Parameter] public EventCallback<(int PatientId, PatientAccess Access, bool Value)> OnAccessChanged { get; set; }
+    [Parameter] public EventCallback<(int PatientId, bool Value)> OnLeaveChanged { get; set; }
+
+    [Parameter] public EventCallback<(int PatientId, PatientVisit Visit)> OnVisitChanged { get; set; }
 
     private static readonly (FundingType Value, string Label)[] FundingOptions =
     {
@@ -194,8 +205,8 @@
     }
 
     private Task OnLeaveChangedAsync(ChangeEventArgs args)
-        => OnAccessChanged.InvokeAsync((Patient.Id, PatientAccess.Leave, args.Value is bool b && b));
+        => OnLeaveChanged.InvokeAsync((Patient.Id, args.Value is bool b && b));
 
     private Task OnVisitChangedAsync(ChangeEventArgs args)
-        => OnAccessChanged.InvokeAsync((Patient.Id, PatientAccess.Visit, args.Value is bool b && b));
+        => OnVisitChanged.InvokeAsync((Patient.Id, PatientVisitCatalog.Parse(args.Value?.ToString())));
 }

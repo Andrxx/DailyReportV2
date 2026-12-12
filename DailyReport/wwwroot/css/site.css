@@ -2175,6 +2175,26 @@ html.dark {
     cursor: pointer;
 }
 
+/* Поле «Посещения»: вместо чекбокса — селектор из трёх вариантов. */
+.samson-visit-field {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.samson-visit-label {
+    color: var(--color-foreground-3, #5C5C5C);
+    font-size: 0.6875rem;
+    line-height: 1;
+}
+
+.samson-visit {
+    width: 11rem;
+    font-size: 0.8125rem;
+    padding: 0.2rem 0.35rem;
+}
+
 .samson-free-row td {
     color: var(--color-foreground-3, #5C5C5C);
 }
@@ -3333,7 +3353,7 @@ html.dark {
 
 .visit-access {
     text-align: center;
-    white-space: nowrap;
+    white-space: normal;
 }
 
 /* ==========================================================================

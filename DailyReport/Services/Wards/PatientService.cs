@@ -311,13 +311,13 @@ namespace DailyReport.Services.Wards
         }
 
         /// <summary>
-        /// Разрешения пациента: выход из отделения и посещение. Отдельный метод по той же
+        /// Разрешения пациента: выход из отделения и посещения. Отдельный метод по той же
         /// причине, что и <see cref="SetDiet"/>: форма палат об этих полях не знает и
         /// передаёт в <see cref="Update"/> объект с их значениями по умолчанию, поэтому
         /// <see cref="Update"/> их НЕ пишет (иначе сохранение формы сбрасывало бы запрет).
         /// <c>null</c> — поле не менять.
         /// </summary>
-        public bool SetAccess(int patientId, bool? canLeave, bool? canVisit, out string error)
+        public bool SetAccess(int patientId, bool? canLeave, PatientVisit? visit, out string error)
         {
             error = string.Empty;
 
@@ -336,9 +336,9 @@ namespace DailyReport.Services.Wards
                 changed = true;
             }
 
-            if (canVisit is bool visit && stored.CanVisit != visit)
+            if (visit is PatientVisit value && stored.Visit != value)
             {
-                stored.CanVisit = visit;
+                stored.Visit = value;
                 changed = true;
             }
 
