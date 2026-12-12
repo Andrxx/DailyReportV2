@@ -513,7 +513,9 @@ namespace DailyReport.Services.Samson.Mart
                         sAge = age,
                         Diagnos = row.MkbText ?? string.Empty,
                         MkbCode = row.MkbCode,
+                        BedNumber = row.BedNumber,
                         Transportability = NormalizeTransportability(row.Transportability),
+                        BirthDate = row.BirthDate,
                         HospitalisationDate = admission.ToDateTime(TimeOnly.MinValue),
                         HasCaregiver = row.HasCaregiver ?? false,
                         HasPatronage = row.HasPatronage ?? false
@@ -553,7 +555,9 @@ namespace DailyReport.Services.Samson.Mart
                     Male = row.Sex ?? current.Male,
                     sAge = age,
                     Diagnos = row.MkbText ?? current.Diagnos,
+                    BedNumber = row.BedNumber,
                     Transportability = NormalizeTransportability(row.Transportability),
+                    BirthDate = row.BirthDate,
                     // Дата госпитализации фиксируется при оформлении: в витрине её может
                     // не быть, тогда оставляем сохранённую, а не подставляем сегодняшнюю.
                     HospitalisationDate = row.AdmissionDate is DateOnly date

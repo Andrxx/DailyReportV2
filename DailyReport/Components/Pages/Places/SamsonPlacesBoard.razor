@@ -245,6 +245,7 @@
     <div class="visit-bar report-no-print">
         <button type="button" class="fluent-btn-accent" @onclick="PrintVisitSheet">Лист посещения</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPatientList">Список пациентов</button>
+        <button type="button" class="fluent-btn-standard" @onclick="PrintPatientInfo">Сведения о пациентах</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintStateSheet">Лист состояния</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPortionSnapshot">Порционник на @PortionDocumentDateText</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPortionSheet">Печать порционника для пищеблока</button>
@@ -358,6 +359,83 @@
         </table>
     </div>
 
+    @* Отдельный документ «Сведения о пациентах». Существующий «Список пациентов»
+       не меняется. Разметку печатает patientinfoprint.js. *@
+    <div class="patient-info-sheet" id="patient-info-print" aria-hidden="true">
+        <div class="patient-info-heading">
+            @if (!string.IsNullOrWhiteSpace(PrintOrganization))
+            {
+                <div class="patient-info-organization">@PrintOrganization</div>
+            }
+            <div class="patient-info-title">Сведения о пациентах</div>
+            <div class="patient-info-department">@Department!.Name</div>
+            <div class="patient-info-date">на @PatientInfoReportDateText</div>
+            <div class="patient-info-formed">сформировано @PatientInfoFormedAtText</div>
+        </div>
+
+        <table class="patient-info-table">
+            <colgroup>
+                <col class="patient-info-col-box" />
+                <col class="patient-info-col-bed" />
+                <col class="patient-info-col-name" />
+                <col class="patient-info-col-age" />
+                <col class="patient-info-col-history" />
+                <col class="patient-info-col-ds" />
+                <col class="patient-info-col-kd" />
+                <col class="patient-info-col-transport" />
+                <col class="patient-info-col-status" />
+                <col class="patient-info-col-region" />
+                <col class="patient-info-col-funding" />
+                <col class="patient-info-col-diet" />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th colspan="2">№</th>
+                    <th rowspan="2">Ф.И.О.</th>
+                    <th rowspan="2">Возраст</th>
+                    <th rowspan="2">№ ИБ</th>
+                    <th rowspan="2">DS</th>
+                    <th rowspan="2">К/Д</th>
+                    <th rowspan="2">Транспорта-<br />бельность</th>
+                    <th colspan="2">Статус</th>
+                    <th rowspan="2">Вид оплаты</th>
+                    <th rowspan="2">Стол</th>
+                </tr>
+                <tr>
+                    <th>бокса</th>
+                    <th>койки</th>
+                </tr>
+            </thead>
+            @foreach (var ward in PatientInfoRows)
+            {
+                <tbody class="patient-info-ward-group">
+                    @for (var i = 0; i < ward.Rows.Count; i++)
+                    {
+                        var row = ward.Rows[i];
+                        <tr class="@(row.IsEmpty ? "patient-info-row-empty" : null)">
+                            @if (i == 0)
+                            {
+                                <td class="patient-info-ward @(ward.IsUnplaced ? "patient-info-ward--unplaced" : null)"
+                                    rowspan="@ward.Rows.Count">@ward.Ward</td>
+                            }
+                            <td class="patient-info-bed">@row.Bed</td>
+                            <td class="patient-info-name">@row.Name</td>
+                            <td class="patient-info-age">@row.Age</td>
+                            <td class="patient-info-history"></td>
+                            <td class="patient-info-ds">@row.Diagnosis</td>
+                            <td class="patient-info-kd">@row.BedDay</td>
+                            <td class="patient-info-transport">@row.Transportability</td>
+                            <td class="patient-info-status">@row.Status</td>
+                            <td class="patient-info-region">@row.Region</td>
+                            <td class="patient-info-funding">@row.Funding</td>
+                            <td class="patient-info-diet">@row.Diet</td>
+                        </tr>
+                    }
+                </tbody>
+            }
+        </table>
+    </div>
+
     @* «Лист состояния»: палата, ФИО, возраст, МКБ, койко-день и три блока
        измерений (утро/день/вечер) по четыре колонки: SpO₂, Т, А/Д, глюкоза.
        Бланк заполняют от руки; разметку печатает stateprint.js. *@
@@ -385,7 +463,7 @@
             </colgroup>
             <thead>
                 <tr>
-                    <th rowspan="2">№<br />бокса</th>
+                    <th rowspan="2">№</th>
                     <th rowspan="2">Ф.И.О.</th>
                     <th rowspan="2">Возр.</th>
                     <th rowspan="2">МКБ</th>

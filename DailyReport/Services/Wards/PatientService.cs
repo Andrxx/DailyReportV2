@@ -106,8 +106,8 @@ namespace DailyReport.Services.Wards
         /// <c>FundingType</c>/<c>HasCaregiver</c>/<c>HasPatronage</c>/<c>StatusCodes</c>/
         /// <c>CanLeave</c>/<c>Visit</c> сохраняются исходными — форма палат их не
         /// редактирует (диета, финансирование, уход, статусы и разрешения меняются
-        /// отдельными методами). Транспортабельность пишется только при
-        /// <paramref name="allowUnplaced"/> (импорт из витрины МИАС).
+        /// отдельными методами). Койка, дата рождения и транспортабельность пишутся
+        /// только при <paramref name="allowUnplaced"/> (импорт из витрины МИАС).
         /// </summary>
         public bool Update(Patient patient, out string error)
             => Update(patient, allowUnplaced: false, out error);
@@ -155,10 +155,13 @@ namespace DailyReport.Services.Wards
             stored.HasCareRisk = patient.HasCareRisk;
             stored.IsUntochable = patient.IsUntochable;
 
-            // Транспортабельность принадлежит витрине: её переносит только импорт
-            // (allowUnplaced), ручная форма палат это поле не знает и не затирает.
+            // Данные витрины (койка, дата рождения, транспортабельность) переносит
+            // ТОЛЬКО импорт (allowUnplaced): ручная форма палат о них не знает
+            // и не должна затирать их при сохранении.
             if (allowUnplaced)
             {
+                stored.BedNumber = NormalizeOptional(patient.BedNumber);
+                stored.BirthDate = patient.BirthDate;
                 stored.Transportability = NormalizeOptional(patient.Transportability);
             }
 

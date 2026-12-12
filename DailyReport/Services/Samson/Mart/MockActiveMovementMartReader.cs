@@ -575,13 +575,28 @@ namespace DailyReport.Services.Samson.Mart
         /// оно хранится отдельно, по отделениям.
         /// </summary>
         public static List<SamsonMartRow> BuildRows(DateOnly reportDate, DateTimeOffset rowSnapshot)
-            => Dataset.Select(record => Map(record, reportDate, rowSnapshot)).ToList();
+        {
+            var beds = new Dictionary<(int, string), int>();
+            var rows = new List<SamsonMartRow>(Dataset.Length);
+
+            foreach (var record in Dataset)
+            {
+                var wardKey = (record.DepartmentId, record.WardNumber ?? string.Empty);
+                beds.TryGetValue(wardKey, out var bed);
+                bed++;
+                beds[wardKey] = bed;
+
+                rows.Add(Map(record, reportDate, rowSnapshot, bed));
+            }
+
+            return rows;
+        }
 
         /// <summary>Отделения, которые отдаёт эта витрина (в склейке — без закрытых движений).</summary>
         public static IReadOnlyList<int> DepartmentIds
             => Dataset.Select(record => record.DepartmentId).Distinct().ToList();
 
-        private static SamsonMartRow Map(MartRecord record, DateOnly reportDate, DateTimeOffset snapshotAt)
+        private static SamsonMartRow Map(MartRecord record, DateOnly reportDate, DateTimeOffset snapshotAt, int bedNumber)
         {
             var movementAt = new DateTimeOffset(
                 reportDate
@@ -622,6 +637,9 @@ namespace DailyReport.Services.Samson.Mart
                 // коннектор: «Бокс N» → «N». Значение вне справочника палат («777») и
                 // именованная палата («коридор») показываются отдельными карточками.
                 WardNumber = record.WardNumber?.Trim(),
+                BedNumber = string.IsNullOrWhiteSpace(record.WardNumber)
+                    ? null
+                    : bedNumber.ToString(),
                 WardId = null,
 
                 MkbCode = MainDiagnosisCode(record),

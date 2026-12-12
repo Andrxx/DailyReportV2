@@ -73,6 +73,9 @@ namespace DailyReport.Services.Samson.Mart
         /// </summary>
         public string? WardNumber { get; init; }
 
+        /// <summary>Номер койки в боксе (<c>bed_custom</c>): «1», «2», «6 Д», «кроватка», «кювез».</summary>
+        public string? BedNumber { get; init; }
+
         /// <summary>Числового id палаты витрина не отдаёт — всегда <c>null</c>.</summary>
         public int? WardId { get; init; }
 

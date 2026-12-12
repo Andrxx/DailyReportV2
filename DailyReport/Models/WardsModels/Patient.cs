@@ -16,6 +16,12 @@ namespace DailyReport.Models.WardsModels
         public string? MkbCode { get; set; }
 
         /// <summary>
+        /// Номер койки в боксе из витрины МИАС (<c>bed_custom</c>): «1», «2», «6 Д»,
+        /// «кроватка», «кювез». <c>null</c> — витрина место не отдала.
+        /// </summary>
+        public string? BedNumber { get; set; }
+
+        /// <summary>
         /// Транспортабельность пациента: строковый код из секции
         /// <c>Transportability</c> в <c>appsettings.json</c> (например,
         /// <c>ambulatory</c>). <c>null</c> — значение не задано.
@@ -32,6 +38,14 @@ namespace DailyReport.Models.WardsModels
         public int? SamsonId { get; set; }
 
         public DateTime HospitalisationDate { get; set; }
+
+        /// <summary>
+        /// Дата рождения из витрины МИАС (<c>patient_birth_date</c>). Используется
+        /// для точного возраста в печатных формах: 1–4 года — годы и месяцы,
+        /// до года — месяцы и дни. <c>null</c> — дата неизвестна.
+        /// </summary>
+        public DateOnly? BirthDate { get; set; }
+
         public bool HasRash { get; set; }
         public bool IsUntochable { get; set; }
         public bool IsDisodered { get; set; }

@@ -3483,6 +3483,165 @@ html.dark {
 }
 
 /* ==========================================================================
+   Печатный документ «Сведения о пациентах». Отдельная форма, «Список
+   пациентов» не затрагивает. A4 альбомная, 12 колонок.
+   ========================================================================== */
+
+.patient-info-sheet {
+    display: none;
+    color: #000000;
+    font-family: "Times New Roman", "Liberation Serif", serif;
+}
+
+.patient-info-heading {
+    margin: 0 0 2mm;
+    text-align: center;
+}
+
+.patient-info-title {
+    font-size: 12pt;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.patient-info-organization {
+    margin-bottom: 1mm;
+    font-size: 10pt;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.patient-info-department {
+    margin-top: 0.5mm;
+    font-size: 10pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.patient-info-date,
+.patient-info-formed {
+    margin-top: 0.5mm;
+    font-size: 9pt;
+    line-height: 1.2;
+}
+
+.patient-info-formed {
+    margin-top: 0;
+}
+
+/* Ширина листа: A4 альбомная 297 мм минус поля 8 мм слева и справа = 281 мм. */
+.patient-info-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+    line-height: 1.15;
+}
+
+.patient-info-table thead {
+    display: table-header-group;
+}
+
+.patient-info-table tbody tr {
+    height: 6.5mm;
+}
+
+.patient-info-ward-group {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.patient-info-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.patient-info-table th,
+.patient-info-table td {
+    padding: 0.4mm 0.8mm;
+    border: 0.5pt solid #000000;
+    text-align: left;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+
+.patient-info-table thead th {
+    font-size: 8pt;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.1;
+    white-space: normal;
+}
+
+.patient-info-col-box,
+.patient-info-col-bed {
+    width: 10mm;
+}
+
+.patient-info-col-name {
+    width: 97mm;
+}
+
+.patient-info-col-age,
+.patient-info-col-history {
+    width: 14mm;
+}
+
+.patient-info-col-ds {
+    width: 38mm;
+}
+
+.patient-info-col-kd,
+.patient-info-col-region {
+    width: 10mm;
+}
+
+.patient-info-col-transport {
+    width: 15mm;
+}
+
+.patient-info-col-status {
+    width: 30mm;
+}
+
+.patient-info-col-funding {
+    width: 17mm;
+}
+
+.patient-info-col-diet {
+    width: 16mm;
+}
+
+.patient-info-ward {
+    font-weight: 600;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.patient-info-ward--unplaced {
+    font-size: 7.5pt;
+    font-weight: 600;
+}
+
+.patient-info-bed,
+.patient-info-age,
+.patient-info-history,
+.patient-info-kd,
+.patient-info-transport,
+.patient-info-region,
+.patient-info-funding,
+.patient-info-diet {
+    text-align: center;
+}
+
+.patient-info-ds,
+.patient-info-status {
+    text-align: left;
+}
+
+/* ==========================================================================
    Печатный «Лист состояния» отделения. Как и остальные документы, стоит под
    доской: на экране скрыт, при печати показывается только он
    (wwwroot/js/stateprint.js). A4 книжная, поля 6 мм.
@@ -3575,19 +3734,19 @@ html.dark {
 }
 
 .state-col-age {
-    width: 10mm;
+    width: 14mm;
 }
 
 .state-col-mkb {
-    width: 12mm;
+    width: 14mm;
 }
 
 .state-col-kd {
-    width: 7mm;
+    width: 8mm;
 }
 
 .state-col-spo2 {
-    width: 9mm;
+    width: 10mm;
 }
 
 .state-col-temp {
@@ -3599,7 +3758,7 @@ html.dark {
 }
 
 .state-col-glucose {
-    width: 10mm;
+    width: 11mm;
 }
 
 .state-ward {
@@ -3615,10 +3774,42 @@ html.dark {
     white-space: nowrap;
 }
 
+/* Единый размер шрифта печатных форм отделения — 14px (решение 12.12.2026). */
+.visit-table,
+.visit-table thead th,
+.patient-list-table,
+.patient-list-table thead th,
+.patient-info-table,
+.patient-info-table thead th,
+.patient-info-ward--unplaced,
+.state-table,
+.state-table thead th,
+.portion-table,
+.portion-table thead th,
+.portion-form,
+.portion-subtitle,
+.portion-th-dept-label,
+.portion-dept-name,
+.portion-th-count,
+.portion-th-diets,
+.portion-th-diet,
+.portion-signs,
+.portion-sign-line,
+.visit-department,
+.patient-list-department,
+.patient-list-date,
+.patient-info-department,
+.patient-info-date,
+.patient-info-formed,
+.state-subtitle,
+.state-date {
+    font-size: 14px;
+}
+
 /* ==========================================================================
    Порционник (форма № 1-84). Печатается отдельным print-скриптом
    wwwroot/js/portionprint.js: на экране бланк скрыт, при печати показывается
-   только он. Расчёт: A4 книжная, поля 6 мм, 27 строк, 11 колонок.
+   только он. Расчёт: A4 книжная, поля 6 мм, 27 строк, 8 колонок.
    ========================================================================== */
 
 .portion-sheet {
@@ -3805,4 +3996,21 @@ html.dark {
 
 .portion-col-diet {
     width: 9%;
+}
+
+/* Печатные формы: единый размер 14px. Этот блок идёт после всех правил,
+   поэтому перекрывает ранее заданные размеры (порционник объявлен ниже). */
+.portion-table,
+.portion-table th,
+.portion-table td,
+.portion-form,
+.portion-subtitle,
+.portion-th-dept-label,
+.portion-dept-name,
+.portion-th-count,
+.portion-th-diets,
+.portion-th-diet,
+.portion-signs,
+.portion-sign-line {
+    font-size: 14px;
 }

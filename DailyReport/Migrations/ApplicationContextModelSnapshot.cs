@@ -916,6 +916,12 @@ partial class ApplicationContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("AgeMonts")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("BedNumber")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateOnly?>("BirthDate")
+                    .HasColumnType("TEXT");
+
                 b.Property<bool>("CanLeave")
                     .HasColumnType("INTEGER");
 

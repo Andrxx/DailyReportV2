@@ -7,6 +7,7 @@ using DailyReport.Services.Places;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Reporting;
 using DailyReport.Services.Samson.Mart;
+using DailyReport.Services.Transportability;
 using DailyReport.Services.Wards;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
@@ -125,6 +126,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     [Inject] private PatientStatusCatalog PatientStatuses { get; set; } = default!;
 
+    [Inject] private TransportabilityCatalog Transportabilities { get; set; } = default!;
+
     [Inject] private ApplicationContext Context { get; set; } = default!;
 
     [Inject] private IJSRuntime Js { get; set; } = default!;
@@ -181,6 +184,23 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     /// <summary>Дата в шапке списка пациентов.</summary>
     public string PatientListDateText => Calendar.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Строки печатной формы «Сведения о пациентах». Строятся там же, где
+    /// перечитываются пациенты, и не влияют на существующие документы.
+    /// </summary>
+    public IReadOnlyList<PatientInfoWard> PatientInfoRows { get; private set; } = Array.Empty<PatientInfoWard>();
+
+    /// <summary>Отчётная дата в шапке «Сведений о пациентах».</summary>
+    public string PatientInfoReportDateText =>
+        Calendar.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>Момент формирования документа; обновляется при нажатии печати.</summary>
+    public DateTimeOffset PatientInfoFormedAt { get; private set; }
+
+    /// <summary>Дата и время формирования документа для шапки.</summary>
+    public string PatientInfoFormedAtText =>
+        PatientInfoFormedAt.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Палаты печатного «Листа состояния»: палата, ФИО, возраст, код МКБ, койко-день
@@ -301,6 +321,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     {
         Department = DepartmentServices.GetById(DepartmentId, Context);
         Error = null;
+        PatientInfoFormedAt = Calendar.LocalNow;
         LoadCards();
         RefreshPortionDutyNurse();
         RefreshPortionStamp();
@@ -315,6 +336,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
             DepartmentPatients = new();
             VisitRows = Array.Empty<VisitSheetRow>();
             PatientListRows = Array.Empty<PatientListWard>();
+            PatientInfoRows = Array.Empty<PatientInfoWard>();
             StateSheetRows = Array.Empty<StateSheetWard>();
             PortionData = new PortionSheetData();
             return;
@@ -328,6 +350,13 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         VisitRows = VisitSheetBuilder.Build(wards, patients);
 
         PatientListRows = PatientListSheetBuilder.Build(wards, patients, PatientStatuses);
+
+        PatientInfoRows = PatientInfoSheetBuilder.Build(
+            wards,
+            patients,
+            PatientStatuses,
+            Transportabilities,
+            Calendar.Today);
 
         StateSheetRows = StateSheetBuilder.Build(wards, patients, Calendar.Today);
 
@@ -500,6 +529,30 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         try
         {
             await Js.InvokeVoidAsync("patientListPrint");
+        }
+        catch (JSDisconnectedException)
+        {
+            // контур закрыт — печатать уже нечего
+        }
+        catch (JSException)
+        {
+            // скрипт не загрузился (нет соединения со статикой) — молча выходим
+        }
+    }
+
+    /// <summary>
+    /// Печать «Сведений о пациентах»: отдельный документ, старые формы не трогаются.
+    /// Перед печатью фиксируется момент формирования (дата и время), чтобы в шапке
+    /// были актуальные часы и минуты.
+    /// </summary>
+    public async Task PrintPatientInfo()
+    {
+        PatientInfoFormedAt = Calendar.LocalNow;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            await Js.InvokeVoidAsync("patientInfoPrint", PatientInfoFormedAtText);
         }
         catch (JSDisconnectedException)
         {

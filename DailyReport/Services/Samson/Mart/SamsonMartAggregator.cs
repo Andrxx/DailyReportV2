@@ -342,6 +342,7 @@ namespace DailyReport.Services.Samson.Mart
                 {
                     PatientId = r.PatientId,
                     WardNumber = (r.WardNumber ?? string.Empty).Trim(),
+                    BedNumber = string.IsNullOrWhiteSpace(r.BedNumber) ? null : r.BedNumber.Trim(),
                     Name = r.PatientFio.Trim(),
                     Sex = string.IsNullOrWhiteSpace(r.Sex) ? null : r.Sex.Trim(),
                     BirthDate = r.BirthDate,
@@ -518,6 +519,9 @@ namespace DailyReport.Services.Samson.Mart
         public required int PatientId { get; init; }
 
         public required string WardNumber { get; init; }
+
+        /// <summary>Номер койки в боксе из витрины (<c>bed_custom</c>); <c>null</c> — неизвестен.</summary>
+        public string? BedNumber { get; init; }
 
         public required string Name { get; init; }
 

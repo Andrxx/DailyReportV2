@@ -58,6 +58,7 @@ namespace DailyReport.Services.Samson.Mart
                    f.prev_department,
                    f.department_name,
                    f.placement_name,
+                   f.bed_custom,
                    f.status_text,
                    f.caregiver_client_id,
                    f.caregiver_full_name,
@@ -261,6 +262,7 @@ namespace DailyReport.Services.Samson.Mart
                 // Всё, что не сводится к числу («Рем зал») или числу без такой палаты
                 // («Бокс 777»), импорт покажет в блоке «не распределённые».
                 WardNumber = ParseWardNumber(ReadText(reader, ordinals.PlacementName)),
+                BedNumber = NormalizeBedNumber(ReadText(reader, ordinals.BedCustom)),
                 WardId = null,
 
                 MkbCode = ReadMkbCode(reader, ordinals),
@@ -307,6 +309,7 @@ namespace DailyReport.Services.Samson.Mart
             PrevDepartment: reader.GetOrdinal("prev_department"),
             DepartmentName: reader.GetOrdinal("department_name"),
             PlacementName: reader.GetOrdinal("placement_name"),
+            BedCustom: reader.GetOrdinal("bed_custom"),
             StatusText: reader.GetOrdinal("status_text"),
             CaregiverClientId: reader.GetOrdinal("caregiver_client_id"),
             CaregiverFullName: reader.GetOrdinal("caregiver_full_name"),
@@ -319,9 +322,10 @@ namespace DailyReport.Services.Samson.Mart
         /// <summary>
         /// <c>placement_name</c> витрины → номер нашей палаты. В бою это «Бокс 12»
         /// (регистр буквы плавает: «бокс 1» тоже встречается), поэтому префикс снимается,
-        /// а из остатка берётся ТОЛЬКО целое число. «Рем зал», NULL и прочие подписи
-        /// дают <c>null</c> («место не сопоставлено»): подставлять чужой номер нельзя,
-        /// иначе пациент окажется в случайной палате.
+        /// а из остатка берётся целое число. Нечисловое имя («Рем зал», «сестринская»)
+        /// сохраняется как есть: это место из витрины, которого нет в справочнике,
+        /// и печатные формы должны показать его отдельным блоком, а не «не распределено».
+        /// NULL и пустая строка — места действительно нет.
         /// </summary>
         private static string? ParseWardNumber(string? placement)
         {
@@ -346,13 +350,24 @@ namespace DailyReport.Services.Samson.Mart
             {
                 if (!char.IsAsciiDigit(symbol))
                 {
-                    return null;
+                    // Нечисловое место не сопоставляем с палатой, но имя сохраняем.
+                    return value;
                 }
             }
 
             // Ведущие нули срезаем: «Бокс 07» и «Бокс 7» — одна и та же палата.
             var normalized = value.TrimStart('0');
             return normalized.Length == 0 ? "0" : normalized;
+        }
+
+        /// <summary>
+        /// Номер койки из <c>bed_custom</c>: это уже текст («1», «6 Д», «кроватка»).
+        /// Пустая строка и NULL — номера нет.
+        /// </summary>
+        private static string? NormalizeBedNumber(string? value)
+        {
+            var trimmed = value?.Trim();
+            return string.IsNullOrEmpty(trimmed) ? null : trimmed;
         }
 
         /// <summary>«М» / «Ж»; неизвестное значение — <c>null</c> («данных нет»).</summary>
@@ -510,6 +525,7 @@ namespace DailyReport.Services.Samson.Mart
             int PrevDepartment,
             int DepartmentName,
             int PlacementName,
+            int BedCustom,
             int StatusText,
             int CaregiverClientId,
             int CaregiverFullName,

@@ -24,6 +24,8 @@ namespace DailyReport.Services.Reports
     /// - статус с эффектом <see cref="PatientStatusPortion.Military"/> заполняет строку
     ///   «В т.ч. военные» платного блока: это подытог пациента, отдельной порции не
     ///   добавляет;
+    /// - ухаживающий входит в «Всего…» и в «Кол-во больных» этих строк; в возрастные
+    ///   строки и «В т.ч. взрослые/дети» не входит;
     /// - пациенты без диеты, финансирования или с неразборчивым возрастом пропускаются,
     ///   печать при этом блокируется на уровне страницы.
     /// </summary>
@@ -248,10 +250,10 @@ namespace DailyReport.Services.Reports
         }
 
         /// <summary>
-        /// Порция ухаживающего (ребёнку младше 4 лет или пациенту со статусом
-        /// «нуждается в уходе»): всегда ОВД, в блоке финансирования пациента. Входит
-        /// в «Всего…» блока и в строку «Ухаживающие», но НЕ в «Кол-во больных» и НЕ
-        /// в возрастные строки.
+        /// Порция ухаживающего (только при патронаже): всегда ОВД, в блоке
+        /// финансирования пациента. Входит в «Всего…» блока и в строку
+        /// «Ухаживающие», а также в «Кол-во больных» этих итоговых строк;
+        /// в возрастные строки и «В т.ч. взрослые/дети» не входит.
         /// </summary>
         private static void AddCaregiver(PortionSheetData data, FundingType funding)
         {
@@ -265,6 +267,13 @@ namespace DailyReport.Services.Reports
             data.DietCounts[PortionSheetLayout.Total, PortionSheetLayout.DietOvd]++;
             data.DietCounts[totalRow, PortionSheetLayout.DietOvd]++;
             data.DietCounts[caregiverRow, PortionSheetLayout.DietOvd]++;
+
+            // Ухаживающий — это дополнительная порция/человек в общем количестве:
+            // строки «Всего» и «Всего …» теперь считают и его. Возрастные строки
+            // остаются только по пациентам.
+            data.PatientCounts[PortionSheetLayout.Total]++;
+            data.PatientCounts[totalRow]++;
+            data.PatientCounts[caregiverRow]++;
         }
 
         /// <summary>
