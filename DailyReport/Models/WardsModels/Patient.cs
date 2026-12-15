@@ -84,6 +84,19 @@ namespace DailyReport.Models.WardsModels
         public bool HasPatronage { get; set; }
 
         /// <summary>
+        /// Идентификатор ухаживающего в витрине (<c>caregiver_client_id</c>).
+        /// Нужен, чтобы отличить «мать уже учтена по другому ребёнку» от
+        /// «патронаж не отмечен». <c>null</c> — витрина не заполнила.
+        /// </summary>
+        public int? CaregiverClientId { get; set; }
+
+        /// <summary>
+        /// ФИО ухаживающего из витрины (<c>caregiver_full_name</c>). Запасной ключ,
+        /// если <see cref="CaregiverClientId"/> не заполнен.
+        /// </summary>
+        public string? CaregiverName { get; set; }
+
+        /// <summary>
         /// Статусы пациента: набор стабильных кодов из секции <c>PatientStatuses</c>
         /// в <c>appsettings.json</c> («нуждается в уходе», «военнослужащий»,
         /// «ребёнок-инвалид», «инвалид», соцстатусы витрины). Хранится JSON-массивом

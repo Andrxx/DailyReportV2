@@ -506,6 +506,12 @@ partial class ApplicationContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT");
 
+                b.Property<DateTime?>("EditedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("IssuesJson")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("PayloadJson")
                     .IsRequired()
                     .HasColumnType("TEXT");
@@ -924,6 +930,12 @@ partial class ApplicationContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("CanLeave")
                     .HasColumnType("INTEGER");
+
+                b.Property<int?>("CaregiverClientId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("CaregiverName")
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Department")
                     .HasColumnType("INTEGER");

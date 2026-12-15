@@ -63,6 +63,17 @@ namespace DailyReport.Services.Reports
         }
 
         /// <summary>
+        /// ФИО первой дежурной медсестры отделения из списка за текущие отчётные
+        /// сутки (для подписи порционника). Остальные сёстры игнорируются.
+        /// </summary>
+        public string GetFirstForDepartment(int depNumber)
+        {
+            return GetForDepartment(depNumber)
+                .Select(n => (n.name ?? string.Empty).Trim())
+                .FirstOrDefault(name => name.Length > 0) ?? string.Empty;
+        }
+
+        /// <summary>
         /// Назначен ли уже этот человек в этом отделении за текущие сутки. Сравнение ФИО —
         /// в памяти: SQLite lower() не работает с кириллицей, поэтому запрос ничего бы не нашёл.
         /// </summary>

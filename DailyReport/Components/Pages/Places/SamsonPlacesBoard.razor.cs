@@ -7,10 +7,13 @@ using DailyReport.Services.Places;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Reporting;
 using DailyReport.Services.Samson.Mart;
+using DailyReport.Services.Security;
 using DailyReport.Services.Transportability;
 using DailyReport.Services.Wards;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace DailyReport.Components.Pages.Places;
@@ -140,7 +143,15 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     [Inject] private PortionDocumentService PortionDocuments { get; set; } = default!;
 
+    [Inject] private ILogger<SamsonPlacesBoard> Logger { get; set; } = default!;
+
     [Inject] private IConfiguration Configuration { get; set; } = default!;
+
+    [Inject] private IAccessControl AccessControl { get; set; } = default!;
+
+    [Inject] private PortionEditSession EditSession { get; set; } = default!;
+
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
 
     /// <summary>
     /// Ошибки сопоставления пациентов последнего импорта из витрины. Хранятся
@@ -300,6 +311,36 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     public string? PortionSnapshotMessage { get; private set; }
 
     /// <summary>
+    /// Снимок порционника за предыдущие учётные сутки: зафиксированные замечания
+    /// и отметка ручной правки. Загружается при открытии доски, чтобы ошибка
+    /// витрины была видна до нажатия кнопки печати.
+    /// </summary>
+    public PortionSnapshotStatus? YesterdayPortionSnapshot { get; private set; }
+
+    /// <summary>Отчётные сутки снимка — вчерашняя дата (данные на текущее число).</summary>
+    public string PortionSnapshotReportDateText =>
+        DateOnly.FromDateTime(Calendar.LocalNow)
+            .AddDays(-1)
+            .ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>Время ручной правки снимка для плашки; <c>null</c> — снимок не правился.</summary>
+    public string? PortionSnapshotEditedAtText =>
+        YesterdayPortionSnapshot?.EditedAt?.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>Показывать ли запрос пароля для перехода к редактированию порционника.</summary>
+    public bool ShowPortionEditPrompt { get; private set; }
+
+    /// <summary>Введённый пароль редактирования (в разметку не выводится).</summary>
+    public string PortionEditPassword { get; set; } = string.Empty;
+
+    /// <summary>Ошибка ввода пароля; <c>null</c> — ошибки нет.</summary>
+    public string? PortionEditError { get; private set; }
+
+    /// <summary>Причина, по которой редактирование недоступно, или <c>null</c>.</summary>
+    public string? PortionEditUnavailableReason =>
+        AccessControl.GetUnavailableReason(AccessRights.PortionEdit);
+
+    /// <summary>
     /// Пациенты витрины, которых не удалось сопоставить с нашими записями.
     /// Показываются красным под списком пациентов: по ФИО импорт не подставляет,
     /// поэтому такие строки остаются неразобранными до решения с администратором МИС.
@@ -327,6 +368,39 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         RefreshPortionStamp();
     }
 
+    protected override async Task OnParametersSetAsync()
+    {
+        await base.OnParametersSetAsync();
+        await LoadYesterdayPortionSnapshotAsync();
+    }
+
+    /// <summary>
+    /// Читает замечания вчерашнего снимка и отметку его ручной правки. Ошибка
+    /// чтения не ломает доску: предупреждение просто не показывается.
+    /// </summary>
+    private async Task LoadYesterdayPortionSnapshotAsync()
+    {
+        if (Department is null)
+        {
+            YesterdayPortionSnapshot = null;
+            return;
+        }
+
+        try
+        {
+            var reportDate = DateOnly.FromDateTime(Calendar.LocalNow).AddDays(-1);
+            YesterdayPortionSnapshot = await PortionDocuments.GetStatusAsync(DepartmentId, reportDate);
+        }
+        catch (Exception exception)
+        {
+            YesterdayPortionSnapshot = null;
+            Logger.LogWarning(
+                exception,
+                "Не удалось прочитать замечания снимка порционника (отделение {Department}).",
+                DepartmentId);
+        }
+    }
+
     private void LoadCards()
     {
         if (Department is null)
@@ -339,11 +413,16 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
             PatientInfoRows = Array.Empty<PatientInfoWard>();
             StateSheetRows = Array.Empty<StateSheetWard>();
             PortionData = new PortionSheetData();
+            PortionCaregiverIssues = Array.Empty<PortionIssueCaregiver>();
             return;
         }
 
         var patients = PatientService.GetPatientsByDepartment(DepartmentId);
         DepartmentPatients = patients;
+
+        // Неблокирующая диагностика текущего среза: кого из ухаживающих
+        // не учли из-за отсутствия патронажа.
+        PortionCaregiverIssues = CaregiverIssueCollector.Collect(patients, PatientStatuses);
 
         var wards = WardService.GetWardsByDepartment(DepartmentId);
 
@@ -662,6 +741,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         PortionDateText = (payload.DocumentDate != default ? payload.DocumentDate : documentDate)
             .ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "г.";
         PortionDutyNurse = payload.DutyNurse;
+        await LoadYesterdayPortionSnapshotAsync();
         _printRequested = true;
         StateHasChanged();
     }
@@ -711,6 +791,15 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     public bool HasPortionAgeIssues => PortionAgeIssues.Count > 0;
 
+    /// <summary>
+    /// Ухаживающие, для которых в текущем срезе порционника не отмечен патронаж.
+    /// Это неблокирующее предупреждение: печать текущего порционника разрешена.
+    /// </summary>
+    public IReadOnlyList<PortionIssueCaregiver> PortionCaregiverIssues { get; private set; } =
+        Array.Empty<PortionIssueCaregiver>();
+
+    public bool HasPortionCaregiverIssues => PortionCaregiverIssues.Count > 0;
+
     private void AddDocumentIssue(List<string> issues, Func<Patient, bool> isMissing, string label)
     {
         var missing = DepartmentPatients.Count(isMissing);
@@ -723,10 +812,138 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     }
 
     /// <summary>Склонение для «у 1 пациента», «у 2 пациентов».</summary>
-    private static string PatientWord(int count) =>
+    public static string PatientWord(int count) =>
         (count % 100 is >= 11 and <= 14) || count % 10 != 1
             ? "пациентов"
             : "пациента";
+
+    /// <summary>Название отсутствующих данных для списка замечаний снимка.</summary>
+    public static string IssueLabel(string code) => code switch
+    {
+        PortionIssueCodes.Diet => "не назначена диета",
+        PortionIssueCodes.Funding => "не указано финансирование",
+        PortionIssueCodes.Age => "не удалось определить возраст",
+        PortionIssueCodes.DietUnknown => "диета вне справочника",
+        PortionIssueCodes.Patronage => "не отмечен патронаж",
+        PortionIssueCodes.MartStale => "данные витрины устарели",
+        PortionIssueCodes.Manual => "документ создан вручную",
+        _ => "неполные данные"
+    };
+
+    /// <summary>Строка списка замечаний: ФИО, палата и чего не хватало в снимке.</summary>
+    public static string IssueText(PortionIssuePatient problem)
+    {
+        var ward = string.IsNullOrWhiteSpace(problem.Ward)
+            ? "палата не указана"
+            : $"пал. {problem.Ward}";
+
+        var missing = problem.Missing.Count == 0
+            ? "неполные данные"
+            : string.Join(", ", problem.Missing.Select(IssueLabel));
+
+        return $"{problem.Name} ({ward}) — {missing}";
+    }
+
+    /// <summary>
+    /// Строка замечания по ухаживающему: ФИО и дети, по которым не отмечен
+    /// патронаж. Одна строка — один ухаживающий.
+    /// </summary>
+    public static string CaregiverIssueText(PortionIssueCaregiver problem)
+    {
+        var caregiver = string.IsNullOrWhiteSpace(problem.CaregiverName)
+            ? "Ухаживающий (имя не указано)"
+            : $"Ухаживающий {problem.CaregiverName}";
+
+        var children = problem.Children.Count == 0
+            ? "дети не указаны"
+            : string.Join("; ", problem.Children.Select(child =>
+            {
+                var ward = string.IsNullOrWhiteSpace(child.Ward)
+                    ? "палата не указана"
+                    : $"пал. {child.Ward}";
+                return $"{child.Name} ({ward})";
+            }));
+
+        return $"{caregiver} — дети: {children} — не отмечен патронаж";
+    }
+
+    /// <summary>Строка замечания к документу; если текст не сохранён — код.</summary>
+    public static string WarningText(PortionIssueWarning warning) =>
+        string.IsNullOrWhiteSpace(warning.Message) ? warning.Code : warning.Message;
+
+    /// <summary>Прокручивает страницу на один экран вверх.</summary>
+    public Task ScrollUpAsync() => ScrollPageAsync("up");
+
+    /// <summary>Прокручивает страницу на один экран вниз.</summary>
+    public Task ScrollDownAsync() => ScrollPageAsync("down");
+
+    private async Task ScrollPageAsync(string direction)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("pageScroll", direction);
+        }
+        catch (JSDisconnectedException)
+        {
+            // контур закрыт — прокручивать нечего
+        }
+        catch (JSException)
+        {
+            // скрипт недоступен: страница остаётся рабочей
+        }
+    }
+
+    /// <summary>Открывает запрос пароля рядом с кнопками печати.</summary>
+    public void OpenPortionEditPrompt()
+    {
+        PortionEditError = null;
+        PortionEditPassword = string.Empty;
+        ShowPortionEditPrompt = true;
+        _focusPortionEditPassword = true;
+    }
+
+    public void CancelPortionEditPrompt()
+    {
+        PortionEditError = null;
+        PortionEditPassword = string.Empty;
+        ShowPortionEditPrompt = false;
+    }
+
+    /// <summary>
+    /// Проверяет пароль и переходит к форме редактирования снимка за те же
+    /// отчётные сутки, что печатает кнопка «Порционник на …» (вчерашние).
+    /// </summary>
+    public void ConfirmPortionEditPrompt()
+    {
+        PortionEditError = null;
+
+        if (!AccessControl.IsGranted(AccessRights.PortionEdit, PortionEditPassword))
+        {
+            PortionEditError = "Неверный пароль.";
+            PortionEditPassword = string.Empty;
+            // после ошибки возвращаем фокус в поле, чтобы не искать его курсором
+            _focusPortionEditPassword = true;
+            return;
+        }
+
+        PortionEditPassword = string.Empty;
+        ShowPortionEditPrompt = false;
+        EditSession.Unlock();
+
+        var reportDate = DateOnly.FromDateTime(Calendar.LocalNow).AddDays(-1);
+        var date = reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        Navigation.NavigateTo($"/samson/places/{DepartmentId}/portion/edit?date={date}");
+    }
+
+    public async Task OnPortionEditPasswordKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            ConfirmPortionEditPrompt();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
 
     /// <summary>Подсветить предупреждение у кнопки, когда печать не открылась.</summary>
     private async Task FocusPrintWarningAsync(string elementId)
@@ -769,8 +986,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     /// <summary>
     /// Подставляет дежурную медсестру в нижнюю подпись порционника. Обычная
     /// сводка важнее пожарной: в ней дежурную м/с выбирают вручную. Если строки
-    /// сводки нет или поле пустое — берём дежурных сестёр пожарной сводки
-    /// за текущие сутки. Несколько ФИО печатаются через запятую.
+    /// сводки нет или поле пустое — берём только первую дежурную сестру
+    /// пожарной сводки за текущие сутки, остальных игнорируем.
     /// </summary>
     private void RefreshPortionDutyNurse()
     {
@@ -784,14 +1001,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
             return;
         }
 
-        var names = DutyNurses
-            .GetForDepartment(DepartmentId)
-            .Select(n => (n.name ?? string.Empty).Trim())
-            .Where(n => n.Length > 0)
-            .Distinct(StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-
-        PortionDutyNurse = names.Count == 0 ? string.Empty : string.Join(", ", names);
+        PortionDutyNurse = DutyNurses.GetFirstForDepartment(DepartmentId);
     }
 
     /// <summary>
@@ -828,6 +1038,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     private IJSObjectReference? dragger;
     private DotNetObjectReference<SamsonPlacesBoard>? selfRef;
+    private bool _focusPortionEditPassword;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -855,6 +1066,26 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
             catch (JSException)
             {
                 // скрипт не загрузился (нет соединения со статикой) — молча выходим
+            }
+        }
+
+        // Запрос пароля открывается под кнопками печати внизу длинной доски:
+        // прокручиваем его в видимую область и ставим фокус в поле пароля.
+        if (_focusPortionEditPassword && ShowPortionEditPrompt)
+        {
+            _focusPortionEditPassword = false;
+
+            try
+            {
+                await Js.InvokeVoidAsync("focusAndScroll", "boardPortionEditPassword");
+            }
+            catch (JSDisconnectedException)
+            {
+                // контур закрыт — фокусировать нечего
+            }
+            catch (JSException)
+            {
+                // скрипт недоступен — поле всё равно отрисовано
             }
         }
     }

@@ -346,6 +346,32 @@ namespace DailyReport.Services.Wards
         }
 
         /// <summary>
+        /// Личность ухаживающего из витрины: id и ФИО. Нужна только для проверки
+        /// «этот ухаживающий уже учтён по другому ребёнку?»; на расчёт порционника
+        /// не влияет. <c>null</c> — витрина не заполнила.
+        /// </summary>
+        public bool SetCaregiverIdentity(int patientId, int? clientId, string? name)
+        {
+            var stored = _context.Patients.FirstOrDefault(p => p.Id == patientId);
+            if (stored is null)
+            {
+                return false;
+            }
+
+            var normalized = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+
+            if (stored.CaregiverClientId == clientId && stored.CaregiverName == normalized)
+            {
+                return true;
+            }
+
+            stored.CaregiverClientId = clientId;
+            stored.CaregiverName = normalized;
+            _context.SaveChanges();
+            return true;
+        }
+
+        /// <summary>
         /// Разрешения пациента: выход из отделения и посещения. Отдельный метод по той же
         /// причине, что и <see cref="SetDiet"/>: форма палат об этих полях не знает и
         /// передаёт в <see cref="Update"/> объект с их значениями по умолчанию, поэтому

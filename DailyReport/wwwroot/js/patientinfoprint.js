@@ -5,7 +5,9 @@
 // Устроено как patientlistprint.js: доска и шапка прячутся INLINE-СТИЛЕМ,
 // документ показывается inline — печать не зависит от кэша site.css.
 //
-// ОРИЕНТАЦИЯ. Документ рассчитан на A4 только альбомно (12 колонок).
+// ОРИЕНТАЦИЯ. Документ рассчитан на 12 колонок и лучше всего смотрится
+// альбомно, но size в @page НЕ задаётся (решение 14.12.2026): ориентацию
+// выбирает пользователь в диалоге печати, одинаково для всех печатных форм.
 // Правило @page живёт в инъектируемом <style> и существует только на время
 // печати ЭТОГО документа: после afterprint оно снимается.
 (function () {
@@ -25,7 +27,7 @@
         style.id = STYLE_ID;
         style.textContent =
             '@media print {' +
-            '@page{size:landscape;margin:8mm;}' +
+            '@page{margin:8mm;}' +
             'body.print-patient-info .patient-info-sheet{display:block !important;}' +
             'body.print-patient-info .app-main > *:not(#patient-info-print){display:none !important;}' +
             'body.print-patient-info > header{display:none !important;}' +

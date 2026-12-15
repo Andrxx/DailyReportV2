@@ -9,5 +9,8 @@ namespace DailyReport.Services.Security
     {
         /// <summary>Просмотр и правка сводки отделения за прошлые отчётные сутки.</summary>
         public const string PastReports = nameof(PastReports);
+
+        /// <summary>Редактирование снимка порционника (в том числе ручное создание).</summary>
+        public const string PortionEdit = nameof(PortionEdit);
     }
 }

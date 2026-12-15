@@ -518,7 +518,11 @@ namespace DailyReport.Services.Samson.Mart
                         BirthDate = row.BirthDate,
                         HospitalisationDate = admission.ToDateTime(TimeOnly.MinValue),
                         HasCaregiver = row.HasCaregiver ?? false,
-                        HasPatronage = row.HasPatronage ?? false
+                        HasPatronage = row.HasPatronage ?? false,
+                        CaregiverClientId = row.CaregiverClientId,
+                        CaregiverName = string.IsNullOrWhiteSpace(row.CaregiverName)
+                            ? null
+                            : row.CaregiverName.Trim()
                     };
 
                     if (_patients.Add(patient, allowUnplaced: true, out var addError))
@@ -584,6 +588,17 @@ namespace DailyReport.Services.Samson.Mart
                 if (row.HasCaregiver is bool hasCaregiver)
                 {
                     _patients.SetHasCaregiver(current.Id, hasCaregiver);
+                }
+
+                // Личность ухаживающего: id и ФИО. Нужна только для проверки
+                // «ухаживающий уже учтён по другому ребёнку?». Если витрина
+                // не дала ни id, ни имени — сохраняем null.
+                if (row.HasCaregiver is not null)
+                {
+                    _patients.SetCaregiverIdentity(
+                        current.Id,
+                        row.CaregiverClientId,
+                        row.CaregiverName);
                 }
 
                 // Патронаж (patronage) — отдельное поле и единственный признак,

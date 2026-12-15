@@ -20,7 +20,7 @@ namespace DailyReport.Models.Reports
     public sealed record PortionRow(string Label, PortionRowKind Kind);
 
     /// <summary>
-    /// Раскладка печатного порционника: 27 строк и 8 колонок диет.
+    /// Раскладка печатного порционника: 32 строки и 8 колонок диет.
     /// Индексы строк используются разметкой и расчётом, чтобы не искать строки по тексту.
     /// </summary>
     public static class PortionSheetLayout
@@ -66,12 +66,17 @@ namespace DailyReport.Models.Reports
 
         public const int PaidTotal = 21;
         public const int PaidAdults = 22;
-        public const int PaidChildren = 23;
-        public const int PaidAge6To12 = 24;
-        public const int PaidMilitary = 25;
-        public const int PaidCaregivers = 26;
+        public const int PaidMilitary = 23;
+        public const int PaidChildren = 24;
+        public const int PaidAge0To6 = 25;
+        public const int PaidAge6To12 = 26;
+        public const int PaidAge1To3 = 27;
+        public const int PaidAge3To7 = 28;
+        public const int PaidAge7To11 = 29;
+        public const int PaidAge11To18 = 30;
+        public const int PaidCaregivers = 31;
 
-        /// <summary>27 строк бланка в порядке печати.</summary>
+        /// <summary>32 строки бланка в порядке печати.</summary>
         public static readonly IReadOnlyList<PortionRow> Rows = new[]
         {
             new PortionRow("Всего:", PortionRowKind.Total),
@@ -97,15 +102,20 @@ namespace DailyReport.Models.Reports
             new PortionRow("Дети 11-18 лет", PortionRowKind.Detail),
             new PortionRow("Всего платно:", PortionRowKind.Total),
             new PortionRow("В т.ч. взрослые", PortionRowKind.Detail),
-            new PortionRow("В т.ч. дети", PortionRowKind.ChildrenSubtotal),
-            new PortionRow("Дети 6-12 мес", PortionRowKind.Detail),
             new PortionRow("В т.ч. военные", PortionRowKind.Detail),
+            new PortionRow("В т.ч. дети:", PortionRowKind.ChildrenSubtotal),
+            new PortionRow("Дети 0-6 мес", PortionRowKind.Detail),
+            new PortionRow("Дети 6-12 мес", PortionRowKind.Detail),
+            new PortionRow("Дети 1-3 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 3-7 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 7-11 лет", PortionRowKind.Detail),
+            new PortionRow("Дети 11-18 лет", PortionRowKind.Detail),
             new PortionRow("В т.ч. ухаживающие", PortionRowKind.Detail)
         };
     }
 
     /// <summary>
-    /// Посчитанные значения бланка: <see cref="DietCounts"/> — 27 строк × 8 диет,
+    /// Посчитанные значения бланка: <see cref="DietCounts"/> — 32 строки × 8 диет,
     /// <see cref="PatientCounts"/> — колонка «Кол-во больных» по строкам.
     /// Ноль печатается пустой ячейкой, как на бумажном бланке.
     /// </summary>

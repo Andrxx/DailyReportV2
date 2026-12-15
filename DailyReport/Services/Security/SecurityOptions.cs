@@ -11,5 +11,11 @@ namespace DailyReport.Services.Security
         /// Пустое значение — доступ к прошлым датам закрыт.
         /// </summary>
         public string PastReportPassword { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Пароль редактирования снимка порционника.
+        /// Пустое значение — редактирование закрыто.
+        /// </summary>
+        public string PortionEditPassword { get; set; } = string.Empty;
     }
 }

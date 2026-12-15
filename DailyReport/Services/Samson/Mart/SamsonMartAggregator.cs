@@ -357,6 +357,12 @@ namespace DailyReport.Services.Samson.Mart
                     // Патронаж — отдельный признак витрины; только он даёт питание
                     // ухаживающему в порционнике.
                     HasPatronage = r.CareDisordered,
+                    // Личность ухаживающего нужна, чтобы не задвоить порцию, когда
+                    // мать указана у двух детей, а патронаж — только у одного.
+                    CaregiverClientId = r.CaregiverClientId,
+                    CaregiverName = string.IsNullOrWhiteSpace(r.CaregiverName)
+                        ? null
+                        : r.CaregiverName.Trim(),
                     VitrinaStatusCodes = null
                 })
                 .ToList();
@@ -551,6 +557,15 @@ namespace DailyReport.Services.Samson.Mart
         /// ухаживающий получает порцию ОВД в порционнике.
         /// </summary>
         public bool? HasPatronage { get; init; }
+
+        /// <summary>
+        /// Идентификатор ухаживающего в витрине; нужен для проверки, что один
+        /// и тот же ухаживающий уже учтён по другому ребёнку.
+        /// </summary>
+        public int? CaregiverClientId { get; init; }
+
+        /// <summary>ФИО ухаживающего (запасной ключ, если id не заполнен).</summary>
+        public string? CaregiverName { get; init; }
 
         /// <summary>
         /// Витринные статусы пациента (беременность, соцстатусы). В текущей витрине

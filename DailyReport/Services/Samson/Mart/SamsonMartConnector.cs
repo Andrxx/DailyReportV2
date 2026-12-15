@@ -276,6 +276,10 @@ namespace DailyReport.Services.Samson.Mart
 
                 NeedsCare = ReadNeedsCare(reader, ordinals),
                 CareDisordered = ReadPatronage(reader, ordinals.Patronage),
+                CaregiverClientId = reader.IsDBNull(ordinals.CaregiverClientId)
+                    ? null
+                    : reader.GetInt32(ordinals.CaregiverClientId),
+                CaregiverName = ReadText(reader, ordinals.CaregiverFullName)?.Trim(),
                 OxygenType = null,
 
                 // status_text — транспортабельность, а не статус пациента.

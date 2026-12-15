@@ -1,0 +1,240 @@
+@page "/samson/places/{DepartmentId:int}/portion/edit"
+@using DailyReport.Models.Reports
+@using DailyReport.Models.WardsModels
+@using DailyReport.Services.Reports
+@using DailyReport.Services.Security
+
+<PageTitle>Редактирование порционника</PageTitle>
+
+<div class="portion-edit-layout">
+    <p class="mb-2 text-sm">
+        <a href="/samson/places/@DepartmentId" class="fluent-link">&larr; К доске отделения</a>
+    </p>
+
+    @if (Department is null)
+    {
+        <h1 class="page-title">Отделение не найдено</h1>
+        <div class="portion-edit-card">
+            Отделения с идентификатором @DepartmentId нет.
+        </div>
+    }
+    else if (!Session.IsUnlocked)
+    {
+        <div class="portion-edit-card portion-edit-lock">
+            <h1 class="page-title">Редактирование порционника</h1>
+            <p class="report-hint">
+                @Department.Name. Введите пароль, чтобы открыть форму редактирования снимка порционника.
+            </p>
+
+            <div class="report-unlock-row">
+                <div class="report-unlock-field">
+                    <label class="report-meta-label" for="portionEditPassword">Пароль</label>
+                    <input id="portionEditPassword" type="password" class="fluent-input"
+                           @bind="_password" @bind:event="oninput"
+                           @onkeydown="OnUnlockKeyDown" />
+                </div>
+                <button type="button" class="fluent-btn-accent" @onclick="UnlockAsync">Открыть</button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(UnlockError))
+            {
+                <p class="report-unlock-error">@UnlockError</p>
+            }
+            @if (!string.IsNullOrEmpty(AccessUnavailableReason))
+            {
+                <p class="report-hint">@AccessUnavailableReason</p>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="portion-edit-head">
+            <div>
+                <h1 class="page-title">Редактирование порционника</h1>
+                <div class="portion-edit-subtitle">@Department.Name</div>
+            </div>
+            <div class="portion-edit-date">
+                <label class="report-meta-label" for="portionEditDate">Отчётные сутки</label>
+                <input id="portionEditDate" type="date" class="fluent-input"
+                       max="@MaxReportDateIso"
+                       @bind="ReportDate" @bind:after="OnReportDateChangedAsync" />
+                <span class="portion-edit-date-hint">по @MaxReportDateText включительно</span>
+            </div>
+        </div>
+
+        <div class="portion-edit-info">
+            <div>
+                <strong>Порционник на @DocumentDateText</strong>
+                <span>(отчётные сутки @ReportDateText)</span>
+            </div>
+            <div>
+                @if (!Exists && !_loaded)
+                {
+                    <span>Загрузка...</span>
+                }
+                else if (!Exists)
+                {
+                    <span class="portion-edit-new">
+                        Снимок за @ReportDateText не сформирован. При сохранении документ будет создан вручную
+                        (в замечаниях появится отметка «документ создан вручную»).
+                    </span>
+                }
+                else if (PayloadBroken)
+                {
+                    <span class="portion-edit-warning">
+                        Сохранённый снимок не читается (повреждён или сделан другой версией формы).
+                        При сохранении бланк будет перезаписан.
+                    </span>
+                }
+                else
+                {
+                    <span>Значения загружены из снимка за @ReportDateText.</span>
+                }
+                @if (Exists && !string.IsNullOrEmpty(EditedAtText))
+                {
+                    <span class="portion-edit-edited"> Исправлен вручную: @EditedAtText.</span>
+                }
+                <span> Замечания снимка при редактировании не изменяются.</span>
+            </div>
+        </div>
+
+        @if (IsReportDateBlocked)
+        {
+            <div class="print-warning report-no-print" id="portion-edit-date-blocked" role="alert">
+                <div class="print-warning-title">Редактирование за выбранные сутки недоступно</div>
+                <div class="print-warning-text">@DateBlockedMessage</div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(Error))
+        {
+            <div class="print-warning report-no-print" id="portion-edit-error" role="alert">
+                <div class="print-warning-title">Не удалось сохранить</div>
+                <div class="print-warning-text">@Error</div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(Message))
+        {
+            <div class="portion-edit-success" id="portion-edit-success" role="status">
+                @Message
+            </div>
+        }
+
+        <div class="portion-edit-card">
+            <div class="portion-edit-table-wrap">
+                <table class="portion-edit-table">
+                    <colgroup>
+                        <col class="portion-edit-col-dept" />
+                        <col class="portion-edit-col-count" />
+                        @for (var i = 0; i < PatientDietCatalog.PortionSheetDietColumns.Count; i++)
+                        {
+                            <col class="portion-edit-col-diet" />
+                        }
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th rowspan="2" class="portion-edit-th-dept">
+                                <span class="portion-edit-th-dept-label">Наименование<br />отделения</span>
+                                <span class="portion-edit-dept-name">@Department.Name</span>
+                            </th>
+                            <th rowspan="2" class="portion-edit-th-count">Кол-во<br />больных</th>
+                            <th colspan="@PatientDietCatalog.PortionSheetDietColumns.Count" class="portion-edit-th-diets">Стандартные диеты</th>
+                        </tr>
+                        <tr>
+                            @foreach (var diet in PatientDietCatalog.PortionSheetDietColumns)
+                            {
+                                if (diet == PatientDietCatalog.Age6To12BmColumn)
+                                {
+                                    <th class="portion-edit-th-diet">6-12 <br />мес б/м</th>
+                                }
+                                else
+                                {
+                                    <th class="portion-edit-th-diet">@diet</th>
+                                }
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Rows)
+                        {
+                            var shade = row.Kind is PortionRowKind.Total or PortionRowKind.ChildrenSubtotal;
+                            <tr class="@(shade ? "portion-edit-row--shade" : null) @(row.Kind == PortionRowKind.Total ? "portion-edit-row--total" : null)">
+                                <th scope="row" class="portion-edit-row-label">@row.Label</th>
+                                <td class="portion-edit-cell">
+                                    <input type="number" min="0" max="99999" step="1" inputmode="numeric"
+                                           class="portion-edit-input" aria-label="@($"{row.Label}: кол-во больных")"
+                                           @bind="row.Count" />
+                                </td>
+                                @foreach (var cell in row.Diets)
+                                {
+                                    <td class="portion-edit-cell">
+                                        <input type="number" min="0" max="99999" step="1" inputmode="numeric"
+                                               class="portion-edit-input" aria-label="@($"{row.Label}: диета")"
+                                               @bind="cell.Value" />
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="portion-edit-signs">
+                <label class="portion-edit-sign-label" for="portionEditDutyNurse">Деж. медсестра отделения</label>
+                <input id="portionEditDutyNurse" type="text" maxlength="200"
+                       class="fluent-input portion-edit-nurse"
+                       @bind="DutyNurse" />
+            </div>
+        </div>
+
+        @* Замечания, зафиксированные при формировании снимка: тот же вид, что
+           в баннере на доске отделения. Ручная правка бланка их не пересчитывает. *@
+        @if (SnapshotStatus is { HasIssues: true } snapshot)
+        {
+            <div class="print-warning report-no-print portion-edit-issues" id="portion-edit-issues" role="status">
+                <div class="print-warning-title">
+                    Порционник за @ReportDateText сформирован с замечаниями
+                </div>
+                <div class="print-warning-text">
+                    @if (snapshot.Problems.Count > 0)
+                    {
+                        <span>Не хватает данных у @snapshot.Problems.Count @SamsonPlacesBoard.PatientWord(snapshot.Problems.Count). </span>
+                    }
+                    @if (snapshot.Caregivers.Count > 0)
+                    {
+                        <span>Не учтены ухаживающие: @snapshot.Caregivers.Count. </span>
+                    }
+                    Замечания зафиксированы при формировании снимка и при редактировании не изменяются.
+                    @if (!string.IsNullOrEmpty(EditedAtText))
+                    {
+                        <span> Исправлен вручную: @EditedAtText.</span>
+                    }
+                </div>
+                <ul class="print-warning-list print-warning-list--scroll">
+                    @foreach (var problem in snapshot.Problems)
+                    {
+                        <li>@SamsonPlacesBoard.IssueText(problem)</li>
+                    }
+                    @foreach (var caregiver in snapshot.Caregivers)
+                    {
+                        <li>@SamsonPlacesBoard.CaregiverIssueText(caregiver)</li>
+                    }
+                    @foreach (var warning in snapshot.Warnings)
+                    {
+                        <li>@SamsonPlacesBoard.WarningText(warning)</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <div class="portion-edit-actions">
+            <button type="button" class="fluent-btn-accent" disabled="@(Saving || IsReportDateBlocked)" @onclick="SaveAsync">
+                @(Saving ? "Сохранение..." : "Сохранить")
+            </button>
+            <button type="button" class="fluent-btn-standard" disabled="@Saving" @onclick="GoBack">
+                К доске отделения
+            </button>
+        </div>
+    }
+</div>

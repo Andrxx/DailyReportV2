@@ -108,6 +108,12 @@ namespace DailyReport.Services.Samson.Mart
 
         public bool? CareDisordered { get; init; }
 
+        /// <summary>Идентификатор ухаживающего в витрине (<c>caregiver_client_id</c>).</summary>
+        public int? CaregiverClientId { get; init; }
+
+        /// <summary>ФИО ухаживающего (<c>caregiver_full_name</c>).</summary>
+        public string? CaregiverName { get; init; }
+
         /// <summary><c>ivl</c> · <c>nivl</c> · <c>nivl_vpo</c> · <c>nivl_mask</c> · <c>face_mask</c> · <c>null</c>.</summary>
         public string? OxygenType { get; init; }
 

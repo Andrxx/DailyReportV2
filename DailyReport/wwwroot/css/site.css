@@ -2131,6 +2131,11 @@ html.dark {
     padding-left: 1.1rem;
 }
 
+.print-warning-list--scroll {
+    max-height: 14rem;
+    overflow-y: auto;
+}
+
 .print-warning:focus {
     outline: none;
 }
@@ -3774,7 +3779,7 @@ html.dark {
     white-space: nowrap;
 }
 
-/* Единый размер шрифта печатных форм отделения — 14px (решение 12.12.2026). */
+/* Единый размер шрифта печатных форм отделения — 16px (было 14px, увеличен 14.12.2026). */
 .visit-table,
 .visit-table thead th,
 .patient-list-table,
@@ -3803,13 +3808,15 @@ html.dark {
 .patient-info-formed,
 .state-subtitle,
 .state-date {
-    font-size: 14px;
+    font-size: 16px;
 }
 
 /* ==========================================================================
    Порционник (форма № 1-84). Печатается отдельным print-скриптом
    wwwroot/js/portionprint.js: на экране бланк скрыт, при печати показывается
-   только он. Расчёт: A4 книжная, поля 6 мм, 27 строк, 8 колонок.
+   только он. Расчёт: A4 книжная, поля 6 мм, 32 строки, 8 колонок.
+   Высота строк и отступы поджаты, чтобы увеличенный платный блок
+   (6 групп детей + военнослужащие) помещался на одном листе A4.
    ========================================================================== */
 
 .portion-sheet {
@@ -3828,8 +3835,8 @@ html.dark {
 
 .portion-head {
     position: relative;
-    min-height: 20mm;
-    margin: 0 0 1.5mm;
+    min-height: 18mm;
+    margin: 0 0 1mm;
     text-align: center;
 }
 
@@ -3887,7 +3894,7 @@ html.dark {
 
 .portion-table th,
 .portion-table td {
-    padding: 0.45mm 0.8mm;
+    padding: 0.3mm 0.8mm;
     border: 0.5pt solid #000000;
     vertical-align: middle;
 }
@@ -3926,10 +3933,10 @@ html.dark {
     white-space: normal;
 }
 
-/* Высота строки — ориентир для 27 строк на одном A4; содержимое может
+/* Высота строки — ориентир для 32 строк на одном A4; содержимое может
    увеличить её, но запас по высоте рассчитан с полями 6 мм. */
 .portion-table tbody tr {
-    height: 7mm;
+    height: 6mm;
     break-inside: avoid;
     page-break-inside: avoid;
 }
@@ -3958,16 +3965,16 @@ html.dark {
 }
 
 .portion-signs {
-    margin-top: 3.5mm;
+    margin-top: 2.5mm;
     font-size: 9pt;
-    line-height: 1.5;
+    line-height: 1.3;
 }
 
 .portion-sign {
     display: flex;
     align-items: flex-end;
     gap: 2mm;
-    margin-top: 1.5mm;
+    margin-top: 1mm;
 }
 
 .portion-sign-label {
@@ -3976,7 +3983,7 @@ html.dark {
 
 .portion-sign-line {
     flex: 1 1 auto;
-    min-height: 4.5mm;
+    min-height: 4mm;
     padding: 0 1mm 0.2mm;
     border-bottom: 0.5pt solid #000000;
     font-size: 9pt;
@@ -3998,7 +4005,7 @@ html.dark {
     width: 9%;
 }
 
-/* Печатные формы: единый размер 14px. Этот блок идёт после всех правил,
+/* Печатные формы: единый размер 16px. Этот блок идёт после всех правил,
    поэтому перекрывает ранее заданные размеры (порционник объявлен ниже). */
 .portion-table,
 .portion-table th,
@@ -4012,5 +4019,345 @@ html.dark {
 .portion-th-diet,
 .portion-signs,
 .portion-sign-line {
-    font-size: 14px;
+    font-size: 16px;
+}
+
+/* ==========================================================================
+   Редактирование снимка порционника. Форма повторяет печатный бланк:
+   32 строки × 8 диет и колонка «Кол-во больных».
+   ========================================================================== */
+
+.portion-edit-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--color-neutral-stroke-1, #D1D1D1);
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--color-foreground-1, #242424);
+    cursor: pointer;
+}
+
+.portion-edit-btn:hover {
+    background: var(--color-neutral-background-2, #F5F5F5);
+}
+
+.portion-edit-btn svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.portion-edit-prompt {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin: 0 1rem 1.5rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid #F2D98C;
+    border-radius: 0.5rem;
+    background: #FFF8E1;
+    color: #4A3A00;
+}
+
+.portion-edit-prompt-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+.portion-edit-layout {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 1.5rem 1rem;
+}
+
+.portion-edit-card {
+    padding: 1rem;
+    border: 1px solid var(--color-neutral-stroke-1, #D1D1D1);
+    border-radius: 0.5rem;
+    background: var(--color-neutral-background-1, #FFFFFF);
+    box-shadow: var(--shadow-card, 0 1px 3px rgba(0, 0, 0, 0.08));
+}
+
+.portion-edit-lock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-width: 640px;
+    margin-top: 1rem;
+}
+
+.portion-edit-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.portion-edit-subtitle {
+    color: var(--color-foreground-2, #4A4A4A);
+    font-size: 0.9375rem;
+}
+
+.portion-edit-date {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.portion-edit-date-hint {
+    color: var(--color-foreground-2, #4A4A4A);
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
+.portion-edit-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+    color: var(--color-foreground-2, #4A4A4A);
+    font-size: 0.875rem;
+}
+
+.portion-edit-info strong {
+    color: var(--color-foreground-1, #242424);
+}
+
+.portion-edit-new {
+    color: #1F5C99;
+}
+
+.portion-edit-warning {
+    color: #B02A37;
+}
+
+.portion-edit-edited {
+    color: #8A5A00;
+    font-weight: 600;
+}
+
+.portion-edit-success {
+    margin-bottom: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid #A6D8B0;
+    border-left: 4px solid #1E7E34;
+    border-radius: 0.5rem;
+    background: #EDF7EF;
+    color: #175E28;
+    font-size: 0.875rem;
+}
+
+.portion-edit-table-wrap {
+    overflow-x: auto;
+}
+
+.portion-edit-table {
+    width: 100%;
+    min-width: 1100px;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    line-height: 1.15;
+}
+
+.portion-edit-table th,
+.portion-edit-table td {
+    padding: 0.2rem 0.25rem;
+    border: 1px solid var(--color-neutral-stroke-1, #D1D1D1);
+    vertical-align: middle;
+}
+
+.portion-edit-table thead th {
+    padding: 0.35rem 0.3rem;
+    background: var(--color-neutral-background-2, #F5F5F5);
+    font-weight: 600;
+    text-align: center;
+}
+
+.portion-edit-col-dept {
+    width: 21%;
+}
+
+.portion-edit-col-count {
+    width: 7%;
+}
+
+.portion-edit-col-diet {
+    width: 9%;
+}
+
+.portion-edit-th-dept-label {
+    display: block;
+    font-size: 0.8125rem;
+    line-height: 1.1;
+}
+
+.portion-edit-dept-name {
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.portion-edit-th-count,
+.portion-edit-th-diet {
+    font-size: 0.8125rem;
+    line-height: 1.1;
+}
+
+.portion-edit-row-label {
+    padding-left: 0.45rem;
+    font-weight: 400;
+    text-align: left;
+    white-space: normal;
+}
+
+.portion-edit-row--total .portion-edit-row-label {
+    font-weight: 700;
+}
+
+.portion-edit-row--shade td,
+.portion-edit-row--shade th {
+    background: #E9E9E9;
+}
+
+.dark .portion-edit-row--shade td,
+.dark .portion-edit-row--shade th {
+    background: #333333;
+}
+
+.portion-edit-cell {
+    padding: 0.1rem;
+}
+
+.portion-edit-input {
+    width: 100%;
+    min-width: 2.6rem;
+    padding: 0.15rem 0.2rem;
+    border: 1px solid #C8C8C8;
+    border-radius: 3px;
+    background: var(--color-neutral-background-1, #FFFFFF);
+    color: inherit;
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+.portion-edit-input:focus {
+    outline: 2px solid #0F6CBD;
+    outline-offset: -1px;
+}
+
+.portion-edit-signs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.875rem;
+}
+
+.portion-edit-sign-label {
+    font-size: 0.875rem;
+}
+
+.portion-edit-nurse {
+    flex: 1 1 16rem;
+    max-width: 26rem;
+}
+
+.portion-edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.dark .portion-edit-prompt {
+    border-color: #6B5A1E;
+    background: #3A3215;
+    color: #F2E2A8;
+}
+
+/* ==========================================================================
+   Навигационные стрелки у правого края страницы пациентов: прокрутка
+   одним экраном вверх и вниз. На печати скрываются (report-no-print).
+   ========================================================================== */
+
+.page-scroll-anchor {
+    scroll-margin-top: 0.75rem;
+}
+
+.page-scroll-nav {
+    position: fixed;
+    right: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    z-index: 40;
+}
+
+.page-scroll-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 1px solid var(--color-neutral-stroke-1, #D1D1D1);
+    border-radius: 50%;
+    background: var(--color-neutral-background-1, #FFFFFF);
+    color: var(--color-foreground-2, #4A4A4A);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.page-scroll-btn:hover {
+    background: var(--color-neutral-background-2, #F5F5F5);
+    color: var(--color-foreground-1, #242424);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+}
+
+.page-scroll-btn:active {
+    transform: translateY(1px);
+}
+
+.page-scroll-btn:focus-visible {
+    outline: 2px solid #0F6CBD;
+    outline-offset: 2px;
+}
+
+.page-scroll-btn svg {
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+.dark .page-scroll-btn {
+    border-color: #4A4A4A;
+    background: #2B2B2B;
+    color: #D6D6D6;
+}
+
+.dark .page-scroll-btn:hover {
+    background: #3A3A3A;
+    color: #FFFFFF;
+}
+
+@media (max-width: 640px) {
+    .page-scroll-nav {
+        right: 0.375rem;
+    }
+
+    .page-scroll-btn {
+        width: 2.25rem;
+        height: 2.25rem;
+    }
 }

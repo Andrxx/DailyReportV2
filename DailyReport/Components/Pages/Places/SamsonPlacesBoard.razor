@@ -15,7 +15,28 @@
                 OnBeforeInternalNavigation="OnInternalNavigation" />
 
 <div class="max-w-[108rem] px-4 py-6">
-    <p class="mb-2 text-sm"><a href="@WardRoutes.SamsonIndex" class="fluent-link">&larr; Пациенты (Самсон)</a></p>
+    @* Стрелки у правого края: страница с боксами и пациентами длинная,
+       прокрутка одним экраном вверх/вниз без возврата к полосе прокрутки. *@
+    <div class="page-scroll-nav report-no-print" aria-label="Прокрутка страницы">
+        <button type="button" class="page-scroll-btn" title="Прокрутить вверх"
+                aria-label="Прокрутить страницу вверх" @onclick="ScrollUpAsync">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3.5 10.5L8 6l4.5 4.5" fill="none" stroke="currentColor"
+                      stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+        </button>
+        <button type="button" class="page-scroll-btn" title="Прокрутить вниз"
+                aria-label="Прокрутить страницу вниз" @onclick="ScrollDownAsync">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3.5 5.5L8 10l4.5-4.5" fill="none" stroke="currentColor"
+                      stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+        </button>
+    </div>
+
+    <p class="mb-2 text-sm page-scroll-anchor" id="patients-page-top">
+        <a href="@WardRoutes.SamsonIndex" class="fluent-link">&larr; Пациенты (Самсон)</a>
+    </p>
 
     @if (Department is null)
     {
@@ -232,6 +253,26 @@
         </div>
     }
 
+    @* Неблокирующее замечание текущего среза: у ухаживающего не отмечен
+       патронаж, порция не посчитана, но печать разрешена. *@
+    @if (HasPortionCaregiverIssues)
+    {
+        <div class="print-warning report-no-print" id="portion-caregiver-warning" role="status">
+            <div class="print-warning-title">
+                Ухаживающие без учтённого патронажа: @PortionCaregiverIssues.Count
+            </div>
+            <div class="print-warning-text">
+                Печать не блокируется. Проверьте патронаж: порция ухаживающего не посчитана.
+            </div>
+            <ul class="print-warning-list print-warning-list--scroll">
+                @foreach (var caregiver in PortionCaregiverIssues)
+                {
+                    <li>@CaregiverIssueText(caregiver)</li>
+                }
+            </ul>
+        </div>
+    }
+
     @* Сообщение по кнопке снимка: показываем рядом с кнопками, а не в шапке
        страницы, иначе при нажатии «ничего не происходит». *@
     @if (!string.IsNullOrEmpty(PortionSnapshotMessage))
@@ -242,14 +283,97 @@
         </div>
     }
 
+    @* Замечания, зафиксированные при формировании вчерашнего снимка: печать не
+       блокируется, но пользователь должен видеть, что исходные данные были неполными. *@
+    @if (YesterdayPortionSnapshot is { HasIssues: true } snapshot)
+    {
+        <div class="print-warning report-no-print" id="portion-snapshot-issues" role="status">
+            <div class="print-warning-title">
+                Порционник за @PortionSnapshotReportDateText сформирован с замечаниями
+            </div>
+            <div class="print-warning-text">
+                @if (snapshot.Problems.Count > 0)
+                {
+                    <span>Не хватает данных у @snapshot.Problems.Count @PatientWord(snapshot.Problems.Count). </span>
+                }
+                @if (snapshot.Caregivers.Count > 0)
+                {
+                    <span>Не учтены ухаживающие: @snapshot.Caregivers.Count. </span>
+                }
+                Печать доступна, но данные могут быть неполными.
+                @if (!string.IsNullOrEmpty(PortionSnapshotEditedAtText))
+                {
+                    <span> Исправлен вручную: @PortionSnapshotEditedAtText.</span>
+                }
+            </div>
+            <ul class="print-warning-list print-warning-list--scroll">
+                @foreach (var problem in snapshot.Problems)
+                {
+                    <li>@IssueText(problem)</li>
+                }
+                @foreach (var caregiver in snapshot.Caregivers)
+                {
+                    <li>@CaregiverIssueText(caregiver)</li>
+                }
+                @foreach (var warning in snapshot.Warnings)
+                {
+                    <li>@WarningText(warning)</li>
+                }
+            </ul>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(PortionSnapshotEditedAtText))
+    {
+        <div class="print-warning report-no-print" id="portion-snapshot-edited" role="status">
+            <div class="print-warning-title">Порционник за @PortionSnapshotReportDateText исправлен вручную</div>
+            <div class="print-warning-text">@PortionSnapshotEditedAtText</div>
+        </div>
+    }
+
     <div class="visit-bar report-no-print">
         <button type="button" class="fluent-btn-accent" @onclick="PrintVisitSheet">Лист посещения</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPatientList">Список пациентов</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPatientInfo">Сведения о пациентах</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintStateSheet">Лист состояния</button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPortionSnapshot">Порционник на @PortionDocumentDateText</button>
+        <button type="button" class="portion-edit-btn" @onclick="OpenPortionEditPrompt"
+                title="Редактировать порционник" aria-label="Редактировать порционник">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M11.3 1.7l3 3-9 9-4 1 1-4 9-9z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+            </svg>
+        </button>
         <button type="button" class="fluent-btn-standard" @onclick="PrintPortionSheet">Печать порционника для пищеблока</button>
     </div>
+
+    @* Пароль запрашивается по кнопке-карандашу, чтобы страница редактирования
+       не открывалась прямыми ссылками без подтверждения. *@
+    @if (ShowPortionEditPrompt)
+    {
+        <div class="portion-edit-prompt report-no-print" id="portion-edit-prompt" role="dialog"
+             aria-label="Пароль для редактирования порционника">
+            <div class="portion-edit-prompt-title">
+                Редактирование порционника за @PortionSnapshotReportDateText
+            </div>
+            <div class="report-unlock-row">
+                <div class="report-unlock-field">
+                    <label class="report-meta-label" for="boardPortionEditPassword">Пароль</label>
+                    <input id="boardPortionEditPassword" type="password" class="fluent-input"
+                           @bind="PortionEditPassword" @bind:event="oninput"
+                           @onkeydown="OnPortionEditPasswordKeyDown" />
+                </div>
+                <button type="button" class="fluent-btn-accent" @onclick="ConfirmPortionEditPrompt">Открыть</button>
+                <button type="button" class="fluent-btn-standard" @onclick="CancelPortionEditPrompt">Отмена</button>
+            </div>
+            @if (!string.IsNullOrEmpty(PortionEditError))
+            {
+                <p class="report-unlock-error">@PortionEditError</p>
+            }
+            @if (!string.IsNullOrEmpty(PortionEditUnavailableReason))
+            {
+                <p class="report-hint">@PortionEditUnavailableReason</p>
+            }
+        </div>
+    }
 
     @* Документ скрыт на экране и показывается только в режиме печати
        (wwwroot/js/visitprint.js). Разметка лежит рядом с доской, чтобы данные
@@ -510,9 +634,9 @@
         </table>
     </div>
 
-    @* Порционник (форма № 1-84): 27 строк, 9 диет + «Кол-во больных».
-       «зонд» — последняя колонка; строки «Всего…» и «В т.ч. дети» выделены
-       светло-серым. Значения считает Services/Reports/PortionSheetBuilder.cs. *@
+    @* Порционник (форма № 1-84): 32 строки, 8 диет + «Кол-во больных».
+       Строки «Всего…» и «В т.ч. дети» выделены светло-серым.
+       Значения считает Services/Reports/PortionSheetBuilder.cs. *@
     <div class="portion-sheet" id="portion-print" aria-hidden="true">
         <div class="portion-head">
             <div class="portion-head-right">

@@ -12,7 +12,14 @@ namespace DailyReport.Services.Reports
     /// </summary>
     public sealed class PortionSnapshotPayload
     {
-        public int LayoutVersion { get; set; } = 2;
+        /// <summary>
+        /// Версия раскладки: 3 — платный блок с шестью группами детей и
+        /// отдельной строкой «В т.ч. военные» (32 строки); 1–2 — старый
+        /// бланк из 27 строк (читается и переводится в текущую раскладку).
+        /// </summary>
+        public const int CurrentLayoutVersion = 3;
+
+        public int LayoutVersion { get; set; } = CurrentLayoutVersion;
 
         /// <summary>Учётные сутки, за которые сформирован документ.</summary>
         public DateOnly ReportDate { get; set; }
@@ -54,6 +61,7 @@ namespace DailyReport.Services.Reports
 
             return new PortionSnapshotPayload
             {
+                LayoutVersion = CurrentLayoutVersion,
                 ReportDate = reportDate,
                 DocumentDate = documentDate,
                 DutyNurse = dutyNurse,
@@ -68,7 +76,7 @@ namespace DailyReport.Services.Reports
         /// </summary>
         public PortionSheetData? ToData()
         {
-            if (Rows.Count != PortionSheetLayout.Rows.Count)
+            if (Rows.Count == 0)
             {
                 return null;
             }
@@ -78,9 +86,30 @@ namespace DailyReport.Services.Reports
 
             // Версия 1 — старый бланк с 9 колонками (последняя «зонд»). Читаем
             // первые 8 колонок: колонка «зонд» из формы убрана.
-            var legacy = LayoutVersion == 1 && columnCount == 9;
+            var legacy9 = LayoutVersion == 1 && columnCount == 9;
 
-            if (!legacy && columnCount != expected)
+            if (!legacy9 && columnCount != expected)
+            {
+                return null;
+            }
+
+            foreach (var snapshotRow in Rows)
+            {
+                if (snapshotRow.Diets.Count != columnCount)
+                {
+                    return null;
+                }
+            }
+
+            // Версии 1–2 — старый бланк из 27 строк. Переводим его в текущую
+            // раскладку при чтении, чтобы исторические снимки и вчерашний снимок
+            // оставались доступны без миграции БД.
+            if (Rows.Count == LegacyRowCount && LayoutVersion <= 2)
+            {
+                return ConvertLegacy(expected);
+            }
+
+            if (Rows.Count != PortionSheetLayout.Rows.Count)
             {
                 return null;
             }
@@ -90,12 +119,6 @@ namespace DailyReport.Services.Reports
             for (var row = 0; row < Rows.Count; row++)
             {
                 var snapshotRow = Rows[row];
-
-                if (snapshotRow.Diets.Count != columnCount)
-                {
-                    return null;
-                }
-
                 data.PatientCounts[row] = snapshotRow.Count;
 
                 for (var column = 0; column < expected; column++)
@@ -106,9 +129,54 @@ namespace DailyReport.Services.Reports
 
             return data;
         }
+
+        // Индексы старого бланка из 27 строк (версия 2).
+        private const int LegacyRowCount = 27;
+
+        /// <summary>
+        /// Перевод старого 27-строчного снимка в текущую раскладку. Строки до
+        /// платного блока совпадают по индексам. В платном блоке старый
+        /// «В т.ч. взрослые» включал военнослужащих — вычитаем их в отдельную
+        /// строку «В т.ч. военные»; подытог детей переносим, а недостающие
+        /// возрастные строки платного блока остаются пустыми (в старом бланке
+        /// из них была только «6-12 мес»).
+        /// </summary>
+        private PortionSheetData ConvertLegacy(int expected)
+        {
+            var data = new PortionSheetData();
+
+            void CopyRow(int from, int to, bool subtractMilitary = false)
+            {
+                data.PatientCounts[to] = subtractMilitary
+                    ? Math.Max(0, Rows[from].Count - Rows[25].Count)
+                    : Rows[from].Count;
+
+                for (var column = 0; column < expected; column++)
+                {
+                    data.DietCounts[to, column] = subtractMilitary
+                        ? Math.Max(0, Rows[from].Diets[column] - Rows[25].Diets[column])
+                        : Rows[from].Diets[column];
+                }
+            }
+
+            // «Всего» и блоки ОМС/бюджет: индексы 0..20 не изменились.
+            for (var row = 0; row <= 20; row++)
+            {
+                CopyRow(row, row);
+            }
+
+            CopyRow(21, PortionSheetLayout.PaidTotal);
+            CopyRow(22, PortionSheetLayout.PaidAdults, subtractMilitary: true);
+            CopyRow(25, PortionSheetLayout.PaidMilitary);
+            CopyRow(23, PortionSheetLayout.PaidChildren);
+            CopyRow(24, PortionSheetLayout.PaidAge6To12);
+            CopyRow(26, PortionSheetLayout.PaidCaregivers);
+
+            return data;
+        }
     }
 
-    /// <summary>Строка снимка порционника: подпись, «Кол-во больных» и 9 диет.</summary>
+    /// <summary>Строка снимка порционника: подпись, «Кол-во больных» и диеты бланка.</summary>
     public sealed class PortionSnapshotRow
     {
         public string Label { get; set; } = string.Empty;

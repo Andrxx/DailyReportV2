@@ -11,8 +11,11 @@ namespace DailyReport.Services.Security
     /// </summary>
     public class PasswordAccessControl : IAccessControl
     {
-        private const string NotConfiguredReason =
+        private const string PastReportsNotConfiguredReason =
             "Пароль доступа к сводкам за прошлые даты не задан в конфигурации (секция Security).";
+
+        private const string PortionEditNotConfiguredReason =
+            "Пароль редактирования порционника не задан в конфигурации (секция Security).";
 
         private readonly SecurityOptions _options;
 
@@ -28,11 +31,7 @@ namespace DailyReport.Services.Security
                 return false;
             }
 
-            string? expected = right switch
-            {
-                AccessRights.PastReports => _options.PastReportPassword,
-                _ => null
-            };
+            string? expected = ExpectedPassword(right);
 
             // пароль не настроен — право не выдаём ни при каком вводе
             if (string.IsNullOrEmpty(expected))
@@ -50,9 +49,22 @@ namespace DailyReport.Services.Security
             return right switch
             {
                 AccessRights.PastReports when string.IsNullOrEmpty(_options.PastReportPassword)
-                    => NotConfiguredReason,
+                    => PastReportsNotConfiguredReason,
                 AccessRights.PastReports => null,
+                AccessRights.PortionEdit when string.IsNullOrEmpty(_options.PortionEditPassword)
+                    => PortionEditNotConfiguredReason,
+                AccessRights.PortionEdit => null,
                 _ => "Неизвестное право доступа."
+            };
+        }
+
+        private string? ExpectedPassword(string right)
+        {
+            return right switch
+            {
+                AccessRights.PastReports => _options.PastReportPassword,
+                AccessRights.PortionEdit => _options.PortionEditPassword,
+                _ => null
             };
         }
     }

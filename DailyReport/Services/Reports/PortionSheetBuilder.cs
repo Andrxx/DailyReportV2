@@ -21,9 +21,11 @@ namespace DailyReport.Services.Reports
     ///   учитываются. Старый расчёт (<see cref="CaregiverGetsMeal"/>) оставлен
     ///   устаревшим фоллбэком;
     ///   в «Кол-во больных» и возрастные строки ухаживающий не входит;
-    /// - статус с эффектом <see cref="PatientStatusPortion.Military"/> заполняет строку
-    ///   «В т.ч. военные» платного блока: это подытог пациента, отдельной порции не
-    ///   добавляет;
+    /// - статус с эффектом <see cref="PatientStatusPortion.Military"/> в платном блоке
+    ///   относит пациента к отдельной строке «В т.ч. военные» вместо строки
+    ///   взрослых или детей; военнослужащие есть только в платном блоке и считаются
+    ///   отдельно от взрослых, отдельно от детей. Их порция входит в «Всего платно» и
+    ///   «Всего» один раз, отдельной строкой-подытогом она не дублируется;
     /// - ухаживающий входит в «Всего…» и в «Кол-во больных» этих строк; в возрастные
     ///   строки и «В т.ч. взрослые/дети» не входит;
     /// - пациенты без диеты, финансирования или с неразборчивым возрастом пропускаются,
@@ -131,14 +133,12 @@ namespace DailyReport.Services.Reports
                     continue;
                 }
 
-                Add(data, funding, group, column.Value);
+                // Военнослужащие — отдельная строка только платного блока:
+                // пациент считается в ней вместо взрослых/детей.
+                var military = funding == FundingType.Paid
+                    && statuses.HasPortion(patient.StatusCodes, PatientStatusPortion.Military);
 
-                // Военные — подытог платного блока: отдельной порции не добавляют.
-                if (statuses.HasPortion(patient.StatusCodes, PatientStatusPortion.Military)
-                    && funding == FundingType.Paid)
-                {
-                    AddMilitary(data, column.Value);
-                }
+                Add(data, funding, group, column.Value, military);
             }
 
             return data;
@@ -210,7 +210,12 @@ namespace DailyReport.Services.Reports
             };
         }
 
-        private static void Add(PortionSheetData data, FundingType funding, AgeGroup group, int column)
+        private static void Add(
+            PortionSheetData data,
+            FundingType funding,
+            AgeGroup group,
+            int column,
+            bool military)
         {
             var totalRow = TotalRow(funding);
             if (totalRow < 0)
@@ -219,8 +224,22 @@ namespace DailyReport.Services.Reports
             }
 
             // «Всего:» — сумма трёх блоков, поэтому пишем и в общую строку.
+            // «Всего платно» тоже равно сумме категорий: каждый пациент
+            // учитывается в строке блока ровно один раз.
             Increment(data, PortionSheetLayout.Total, column);
             Increment(data, totalRow, column);
+
+            // Военнослужащие — отдельная категория платного блока, не взрослые
+            // и не дети: строка «В т.ч. военные» уже входит в «Всего платно».
+            if (military)
+            {
+                if (funding == FundingType.Paid)
+                {
+                    Increment(data, PortionSheetLayout.PaidMilitary, column);
+                }
+
+                return;
+            }
 
             if (group == AgeGroup.Adult)
             {
@@ -276,16 +295,6 @@ namespace DailyReport.Services.Reports
             data.PatientCounts[caregiverRow]++;
         }
 
-        /// <summary>
-        /// Строка «В т.ч. военные» платного блока. Это подытог уже учтённого пациента:
-        /// порция не добавляется, но колонка диеты и «Кол-во больных» заполняются.
-        /// </summary>
-        private static void AddMilitary(PortionSheetData data, int column)
-        {
-            data.DietCounts[PortionSheetLayout.PaidMilitary, column]++;
-            data.PatientCounts[PortionSheetLayout.PaidMilitary]++;
-        }
-
         private static int TotalRow(FundingType funding) => funding switch
         {
             FundingType.Oms => PortionSheetLayout.OmsTotal,
@@ -303,29 +312,32 @@ namespace DailyReport.Services.Reports
         };
 
         /// <summary>
-        /// Возрастная строка блока. В платном блоке на бланке есть только
-        /// «Дети 6-12 мес», остальные дети входят лишь в подытог «В т.ч. дети».
+        /// Возрастная строка блока: во всех трёх блоках (ОМС, бюджет, платно)
+        /// шесть одинаковых групп детей.
         /// </summary>
         private static int AgeRow(FundingType funding, AgeGroup group)
         {
-            if (funding == FundingType.Paid)
+            var rows = funding switch
             {
-                return group == AgeGroup.Age6To12 ? PortionSheetLayout.PaidAge6To12 : -1;
-            }
-
-            var rows = funding == FundingType.Oms
-                ? (Age0To6: PortionSheetLayout.OmsAge0To6,
-                   Age6To12: PortionSheetLayout.OmsAge6To12,
-                   Age1To3: PortionSheetLayout.OmsAge1To3,
-                   Age3To7: PortionSheetLayout.OmsAge3To7,
-                   Age7To11: PortionSheetLayout.OmsAge7To11,
-                   Age11To18: PortionSheetLayout.OmsAge11To18)
-                : (Age0To6: PortionSheetLayout.BudgetAge0To6,
-                   Age6To12: PortionSheetLayout.BudgetAge6To12,
-                   Age1To3: PortionSheetLayout.BudgetAge1To3,
-                   Age3To7: PortionSheetLayout.BudgetAge3To7,
-                   Age7To11: PortionSheetLayout.BudgetAge7To11,
-                   Age11To18: PortionSheetLayout.BudgetAge11To18);
+                FundingType.Oms => (Age0To6: PortionSheetLayout.OmsAge0To6,
+                    Age6To12: PortionSheetLayout.OmsAge6To12,
+                    Age1To3: PortionSheetLayout.OmsAge1To3,
+                    Age3To7: PortionSheetLayout.OmsAge3To7,
+                    Age7To11: PortionSheetLayout.OmsAge7To11,
+                    Age11To18: PortionSheetLayout.OmsAge11To18),
+                FundingType.Budget => (Age0To6: PortionSheetLayout.BudgetAge0To6,
+                    Age6To12: PortionSheetLayout.BudgetAge6To12,
+                    Age1To3: PortionSheetLayout.BudgetAge1To3,
+                    Age3To7: PortionSheetLayout.BudgetAge3To7,
+                    Age7To11: PortionSheetLayout.BudgetAge7To11,
+                    Age11To18: PortionSheetLayout.BudgetAge11To18),
+                _ => (Age0To6: PortionSheetLayout.PaidAge0To6,
+                    Age6To12: PortionSheetLayout.PaidAge6To12,
+                    Age1To3: PortionSheetLayout.PaidAge1To3,
+                    Age3To7: PortionSheetLayout.PaidAge3To7,
+                    Age7To11: PortionSheetLayout.PaidAge7To11,
+                    Age11To18: PortionSheetLayout.PaidAge11To18)
+            };
 
             return group switch
             {

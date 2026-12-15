@@ -1,4 +1,6 @@
+using DailyReport.Models.Reports;
 using DailyReport.Services.Reporting;
+using DailyReport.Services.Samson.Refresh;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,6 +22,12 @@ namespace DailyReport.Services.Reports
     {
         /// <summary>Время запуска снимка (за 2 минуты до границы 06:00).</summary>
         public static readonly TimeOnly SnapshotTime = new(5, 58);
+
+        /// <summary>
+        /// Данные витрины старше этого возраста считаются устаревшими для снимка:
+        /// в замечания документа попадёт <c>mart_stale</c>.
+        /// </summary>
+        private static readonly TimeSpan MaxMartAge = TimeSpan.FromHours(2);
 
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ReportingCalendar _calendar;
@@ -81,8 +89,15 @@ namespace DailyReport.Services.Reports
             try
             {
                 using var scope = _scopeFactory.CreateScope();
+
+                // Снимок строится из локальной БД, поэтому сначала обновляем витрину:
+                // иначе ночью, когда доску никто не открывал, данные остались бы
+                // вчерашними. Ошибка обновления не мешает снимку — она попадёт
+                // в замечания документа.
+                var warnings = await RefreshMartAsync(scope, reportDate, cancellationToken);
+
                 var documents = scope.ServiceProvider.GetRequiredService<PortionDocumentService>();
-                var created = await documents.CreateForDateAsync(reportDate, cancellationToken);
+                var created = await documents.CreateForDateAsync(reportDate, warnings, cancellationToken);
 
                 _logger.LogInformation(
                     "Снимок порционника за {ReportDate}: создано документов {Count}.",
@@ -95,6 +110,92 @@ namespace DailyReport.Services.Reports
                     exception,
                     "Не удалось создать снимок порционника за {ReportDate}.",
                     reportDate);
+            }
+        }
+
+        /// <summary>
+        /// Обновляет витрину перед снимком и превращает проблемы обновления
+        /// в замечания документа. Пустой результат — данные свежие.
+        /// </summary>
+        private async Task<IReadOnlyList<PortionIssueWarning>> RefreshMartAsync(
+            IServiceScope scope,
+            DateOnly reportDate,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var refresh = scope.ServiceProvider.GetRequiredService<IMartRefreshService>();
+                var status = await refresh.RefreshAsync(reportDate, cancellationToken);
+
+                if (status.IsFailed)
+                {
+                    var reason = string.IsNullOrWhiteSpace(status.Error)
+                        ? status.Message
+                        : status.Error;
+
+                    _logger.LogWarning(
+                        "Витрина не обновлена перед снимком порционника: {Reason}",
+                        reason);
+
+                    return new[]
+                    {
+                        new PortionIssueWarning
+                        {
+                            Code = PortionIssueCodes.MartStale,
+                            Message = string.IsNullOrWhiteSpace(reason)
+                                ? "Данные витрины не обновлены перед формированием снимка."
+                                : $"Данные витрины не обновлены: {reason}"
+                        }
+                    };
+                }
+
+                if (status.DataAsOf is not { } dataAsOf)
+                {
+                    return new[]
+                    {
+                        new PortionIssueWarning
+                        {
+                            Code = PortionIssueCodes.MartStale,
+                            Message = "Время данных витрины неизвестно."
+                        }
+                    };
+                }
+
+                var age = DateTimeOffset.UtcNow - dataAsOf.ToUniversalTime();
+                if (age > MaxMartAge)
+                {
+                    var local = TimeZoneInfo.ConvertTime(dataAsOf, _calendar.TimeZone);
+
+                    return new[]
+                    {
+                        new PortionIssueWarning
+                        {
+                            Code = PortionIssueCodes.MartStale,
+                            Message = $"Данные витрины устарели: последнее обновление {local:dd.MM.yyyy HH:mm}."
+                        }
+                    };
+                }
+
+                return Array.Empty<PortionIssueWarning>();
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(
+                    exception,
+                    "Не удалось обновить витрину перед снимком порционника.");
+
+                return new[]
+                {
+                    new PortionIssueWarning
+                    {
+                        Code = PortionIssueCodes.MartStale,
+                        Message = "Не удалось обновить витрину перед формированием снимка."
+                    }
+                };
             }
         }
 

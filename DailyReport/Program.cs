@@ -63,6 +63,7 @@ builder.Services.AddScoped<MenuDocumentService>();
 // пароли и права доступа: секция "Security" конфигурации, переопределяется переменными окружения
 builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection("Security"));
 builder.Services.AddScoped<IAccessControl, PasswordAccessControl>();
+builder.Services.AddScoped<PortionEditSession>();
 
 // отчётные сутки: секция "Reporting" конфигурации, переопределяется переменными окружения
 builder.Services.Configure<ReportingOptions>(builder.Configuration.GetSection("Reporting"));
