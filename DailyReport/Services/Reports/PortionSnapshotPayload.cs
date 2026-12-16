@@ -34,6 +34,10 @@ namespace DailyReport.Services.Reports
 
         public IReadOnlyList<PortionSnapshotRow> Rows { get; set; } = Array.Empty<PortionSnapshotRow>();
 
+        /// <summary>Расшифровка зондового питания по диетам на момент снимка.</summary>
+        public IReadOnlyList<PortionProbeDietCount> ProbeDiets { get; set; } =
+            Array.Empty<PortionProbeDietCount>();
+
         /// <summary>Собирает снимок из посчитанного бланка.</summary>
         public static PortionSnapshotPayload FromData(
             PortionSheetData data,
@@ -66,7 +70,14 @@ namespace DailyReport.Services.Reports
                 DocumentDate = documentDate,
                 DutyNurse = dutyNurse,
                 DietColumns = PatientDietCatalog.PortionSheetDietColumns,
-                Rows = rows
+                Rows = rows,
+                ProbeDiets = data.ProbeDiets
+                    .Select(item => new PortionProbeDietCount
+                    {
+                        Label = item.Label,
+                        Count = item.Count
+                    })
+                    .ToList()
             };
         }
 
@@ -125,6 +136,20 @@ namespace DailyReport.Services.Reports
                 {
                     data.DietCounts[row, column] = snapshotRow.Diets[column];
                 }
+            }
+
+            foreach (var probe in ProbeDiets ?? Array.Empty<PortionProbeDietCount>())
+            {
+                if (string.IsNullOrWhiteSpace(probe.Label) || probe.Count <= 0)
+                {
+                    continue;
+                }
+
+                data.ProbeDiets.Add(new PortionProbeDietCount
+                {
+                    Label = probe.Label,
+                    Count = probe.Count
+                });
             }
 
             return data;

@@ -560,9 +560,12 @@
         </table>
     </div>
 
-    @* «Лист состояния»: палата, ФИО, возраст, МКБ, койко-день и три блока
-       измерений (утро/день/вечер) по четыре колонки: SpO₂, Т, А/Д, глюкоза.
-       Бланк заполняют от руки; разметку печатает stateprint.js. *@
+    @* «Лист состояния»: палата, ФИО, возраст, МКБ, койко-день, два блока
+       измерений (утро/вечер) по шесть колонок: SpO₂, Т, А/Д, глюкоза,
+       «Выпил», «Выделил», и колонка «Примечание» после вечера.
+       Бланк печатается горизонтально (A4 альбомная) и заполняется от руки;
+       разметку печатает stateprint.js. Для первого отделения после бокса 10
+       принудительный разрыв листа — получается два печатных листа. *@
     <div class="state-sheet" id="state-print" aria-hidden="true">
         <div class="state-heading">
             <div class="state-title">Лист состояния</div>
@@ -577,13 +580,16 @@
                 <col class="state-col-age" />
                 <col class="state-col-mkb" />
                 <col class="state-col-kd" />
-                @for (var group = 0; group < 3; group++)
+                @for (var group = 0; group < 2; group++)
                 {
                     <col class="state-col-spo2" />
                     <col class="state-col-temp" />
                     <col class="state-col-bp" />
                     <col class="state-col-glucose" />
+                    <col class="state-col-fluid" />
+                    <col class="state-col-diuresis" />
                 }
+                <col class="state-col-note" />
             </colgroup>
             <thead>
                 <tr>
@@ -592,25 +598,30 @@
                     <th rowspan="2">Возр.</th>
                     <th rowspan="2">МКБ</th>
                     <th rowspan="2">КД</th>
-                    <th colspan="4">Утро</th>
-                    <th colspan="4">День</th>
-                    <th colspan="4">Вечер</th>
+                    <th colspan="6">Утро</th>
+                    <th colspan="6">Вечер</th>
+                    <th rowspan="2">Примечание</th>
                 </tr>
                 <tr>
-                    @for (var group = 0; group < 3; group++)
+                    @for (var group = 0; group < 2; group++)
                     {
                         <th>SpO<sub>2</sub></th>
                         <th>Т</th>
                         <th>А/Д</th>
                         <th>Глюк.<br />крови</th>
+                        <th class="state-th-fluid">Выпил</th>
+                        <th class="state-th-fluid">Выделил</th>
                     }
                 </tr>
             </thead>
             @foreach (var ward in StateSheetRows)
             {
                 @* Палата — отдельная tbody: не разрывается между страницами,
-                   иначе номер палаты (rowspan) остался бы на прошлом листе. *@
-                <tbody class="state-ward-group">
+                   иначе номер палаты (rowspan) остался бы на прошлом листе.
+                   Первое отделение печатается в два листа — после бокса 10. *@
+                var pageBreak = DepartmentId == 1
+                    && string.Equals(ward.Ward, "10", StringComparison.OrdinalIgnoreCase);
+                <tbody class="@(pageBreak ? "state-ward-group state-ward-group--page-break" : "state-ward-group")">
                     @for (var i = 0; i < ward.Rows.Count; i++)
                     {
                         var row = ward.Rows[i];
@@ -627,6 +638,7 @@
                             {
                                 <td></td>
                             }
+                            <td class="state-note"></td>
                         </tr>
                     }
                 </tbody>
@@ -703,6 +715,11 @@
                 }
             </tbody>
         </table>
+
+        @if (!string.IsNullOrEmpty(PortionProbeText))
+        {
+            <div class="portion-probe">@PortionProbeText</div>
+        }
 
         <div class="portion-signs">
             <div class="portion-sign">

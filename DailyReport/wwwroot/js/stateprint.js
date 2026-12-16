@@ -4,10 +4,10 @@
 // INLINE-СТИЛЕМ, документ показывается inline — печать не зависит от кэша
 // site.css и media-query.
 //
-// ОРИЕНТАЦИЯ. Лист рассчитан на A4 только вертикально (книжная). Правило
-// @page живёт в инъектируемом <style> и существует только на время печати
-// ЭТОГО документа: после afterprint оно снимается, чтобы Ctrl+P доски
-// печатался как обычно.
+// ОРИЕНТАЦИЯ. Лист рассчитан на A4 горизонтально (альбомная), чтобы
+// разместить расширенные колонки измерений и примечание. Правило @page живёт
+// в инъектируемом <style> и существует только на время печати ЭТОГО документа:
+// после afterprint оно снимается, чтобы Ctrl+P доски печатался как обычно.
 (function () {
     var STYLE_ID = 'state-print-style';
     var hidden = [];
@@ -25,7 +25,7 @@
         style.id = STYLE_ID;
         style.textContent =
             '@media print {' +
-            '@page{size:portrait;margin:6mm;}' +
+            '@page{size:landscape;margin:6mm;}' +
             'body.print-state .state-sheet{display:block !important;}' +
             'body.print-state .app-main > *:not(#state-print){display:none !important;}' +
             'body.print-state > header{display:none !important;}' +

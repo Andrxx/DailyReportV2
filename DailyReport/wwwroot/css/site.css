@@ -3649,14 +3649,14 @@ html.dark {
 /* ==========================================================================
    Печатный «Лист состояния» отделения. Как и остальные документы, стоит под
    доской: на экране скрыт, при печати показывается только он
-   (wwwroot/js/stateprint.js). A4 книжная, поля 6 мм.
+   (wwwroot/js/stateprint.js). A4 альбомная (горизонтальная), поля 6 мм.
    ========================================================================== */
 
 .state-sheet {
     display: none;
     box-sizing: border-box;
-    width: 198mm;
-    max-width: 198mm;
+    width: 285mm;
+    max-width: 285mm;
     color: #000000;
     font-family: "Times New Roman", "Liberation Serif", serif;
 }
@@ -3687,9 +3687,11 @@ html.dark {
     line-height: 1.2;
 }
 
-/* Ширина листа: A4 210 мм минус поля 6 мм слева и справа = 198 мм.
-   Палата 8 + возраст 10 + МКБ 12 + КД 7 = 37 мм; измерения
-   3 × (9 + 7 + 12 + 10) = 114 мм; остаток (~47 мм) — ФИО. */
+/* Ширина листа: A4 альбомная 297 мм минус поля 6 мм слева и справа = 285 мм.
+   Палата 9 + возраст 16 + МКБ 16 + КД 9 = 50 мм; два блока измерений
+   2 × (SpO₂ 12 + Т 8 + А/Д 14 + глюкоза 12 + выпил 11 + выделил 14) = 142 мм;
+   примечание 21 мм; остаток 72 мм — Ф.И.О. (примерно на 1,6 см шире, чем
+   в книжном варианте). */
 .state-table {
     width: 100%;
     table-layout: fixed;
@@ -3709,6 +3711,12 @@ html.dark {
 .state-ward-group {
     break-inside: avoid;
     page-break-inside: avoid;
+}
+
+/* Первое отделение печатается на два листа: разрыв после бокса 10. */
+.state-ward-group--page-break {
+    break-after: page;
+    page-break-after: always;
 }
 
 .state-table tr {
@@ -3735,35 +3743,55 @@ html.dark {
 }
 
 .state-col-ward {
-    width: 8mm;
+    width: 9mm;
 }
 
 .state-col-age {
-    width: 14mm;
+    width: 16mm;
 }
 
 .state-col-mkb {
-    width: 14mm;
+    width: 16mm;
 }
 
 .state-col-kd {
-    width: 8mm;
+    width: 9mm;
 }
 
 .state-col-spo2 {
-    width: 10mm;
-}
-
-.state-col-temp {
-    width: 7mm;
-}
-
-.state-col-bp {
     width: 12mm;
 }
 
+.state-col-temp {
+    width: 8mm;
+}
+
+.state-col-bp {
+    width: 14mm;
+}
+
 .state-col-glucose {
+    width: 12mm;
+}
+
+.state-col-fluid {
     width: 11mm;
+}
+
+.state-col-diuresis {
+    width: 14mm;
+}
+
+.state-col-note {
+    width: 21mm;
+}
+
+/* Заголовки «Выпил» и «Выделил» — чуть меньшим шрифтом, чтобы помещались
+   в узкие колонки одной строкой. */
+.state-table thead th.state-th-fluid {
+    font-size: 12px;
+    line-height: 1.05;
+    white-space: nowrap;
 }
 
 .state-ward {
@@ -3962,6 +3990,14 @@ html.dark {
 
 .portion-cell {
     text-align: center;
+}
+
+.portion-probe {
+    margin-top: 1.5mm;
+    font-size: 9pt;
+    line-height: 1.2;
+    break-inside: avoid;
+    page-break-inside: avoid;
 }
 
 .portion-signs {

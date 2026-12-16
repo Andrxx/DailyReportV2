@@ -114,10 +114,20 @@ namespace DailyReport.Models.Reports
         };
     }
 
+    /// <summary>Строка расшифровки зондового питания: диета и количество пациентов.</summary>
+    public sealed class PortionProbeDietCount
+    {
+        public string Label { get; set; } = string.Empty;
+
+        public int Count { get; set; }
+    }
+
     /// <summary>
     /// Посчитанные значения бланка: <see cref="DietCounts"/> — 32 строки × 8 диет,
     /// <see cref="PatientCounts"/> — колонка «Кол-во больных» по строкам.
     /// Ноль печатается пустой ячейкой, как на бумажном бланке.
+    /// <see cref="ProbeDiets"/> — расшифровка зондового питания по диетам
+    /// (пациенты со статусом <c>probe_feeding</c>).
     /// </summary>
     public sealed class PortionSheetData
     {
@@ -130,6 +140,9 @@ namespace DailyReport.Models.Reports
         public int[,] DietCounts { get; }
 
         public int[] PatientCounts { get; }
+
+        /// <summary>Расшифровка зондового питания в порядке диет бланка.</summary>
+        public List<PortionProbeDietCount> ProbeDiets { get; } = new();
 
         /// <summary>Значение в ячейке диеты; ноль — пустая ячейка на бланке.</summary>
         public int Diet(int row, int column) => DietCounts[row, column];

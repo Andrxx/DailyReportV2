@@ -215,8 +215,9 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     /// <summary>
     /// Палаты печатного «Листа состояния»: палата, ФИО, возраст, код МКБ, койко-день
-    /// и пустые ячейки измерений (утро/день/вечер). Строится там же, где
-    /// перечитываются пациенты, поэтому совпадает с доской.
+    /// и пустые ячейки измерений (утро/вечер: SpO₂, Т, А/Д, глюкоза, выпил, выделил)
+    /// с примечанием. Строится там же, где перечитываются пациенты, поэтому
+    /// совпадает с доской.
     /// </summary>
     public IReadOnlyList<StateSheetWard> StateSheetRows { get; private set; } = Array.Empty<StateSheetWard>();
 
@@ -276,6 +277,25 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     /// из сохранённого JSON. Обновляются до вызова печати.
     /// </summary>
     public PortionSheetData PortionPrintData { get; set; } = new();
+
+    /// <summary>
+    /// Строка расшифровки зондового питания под таблицей порционника:
+    /// «Зондовое питание: ОВД - 2, ВБД 9 б/м - 1». Пусто — строки нет.
+    /// </summary>
+    public string PortionProbeText
+    {
+        get
+        {
+            if (PortionPrintData.ProbeDiets.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var parts = PortionPrintData.ProbeDiets
+                .Select(item => $"{item.Label} - {item.Count}");
+            return "Зондовое питание: " + string.Join(", ", parts);
+        }
+    }
 
     /// <summary>
     /// Подпись кнопки снимка: «Порционник на 13.12.2026». Дата — текущее число;

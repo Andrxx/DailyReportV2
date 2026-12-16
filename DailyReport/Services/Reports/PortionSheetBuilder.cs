@@ -100,6 +100,39 @@ namespace DailyReport.Services.Reports
         {
             var data = new PortionSheetData();
 
+            // Расшифровка зондового питания: статус probe_feeding + диета пациента.
+            // Эти пациенты остаются в основной таблице по своей диете; строка под
+            // таблицей показывает пищеблоку, сколько из них кормят через зонд.
+            var probeCounts = new Dictionary<PatientDiet, int>();
+            foreach (var patient in patients)
+            {
+                if (!IsProbeFeeding(patient) || patient.Diet is not { } probeDiet)
+                {
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(PatientDietCatalog.Label(probeDiet)))
+                {
+                    continue;
+                }
+
+                probeCounts[probeDiet] = probeCounts.TryGetValue(probeDiet, out var count)
+                    ? count + 1
+                    : 1;
+            }
+
+            foreach (var diet in PatientDietCatalog.All)
+            {
+                if (probeCounts.TryGetValue(diet, out var count) && count > 0)
+                {
+                    data.ProbeDiets.Add(new PortionProbeDietCount
+                    {
+                        Label = PatientDietCatalog.Label(diet),
+                        Count = count
+                    });
+                }
+            }
+
             foreach (var patient in patients)
             {
                 if (patient.FundingType is not { } funding)
@@ -356,5 +389,11 @@ namespace DailyReport.Services.Reports
             data.DietCounts[row, column]++;
             data.PatientCounts[row]++;
         }
+
+        private static bool IsProbeFeeding(Patient patient)
+            => patient.StatusCodes.Any(code => string.Equals(
+                code,
+                PatientStatusCatalog.ProbeFeedingCode,
+                StringComparison.OrdinalIgnoreCase));
     }
 }

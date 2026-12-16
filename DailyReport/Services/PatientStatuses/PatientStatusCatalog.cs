@@ -15,6 +15,9 @@ namespace DailyReport.Services.PatientStatuses
     /// </summary>
     public sealed class PatientStatusCatalog
     {
+        /// <summary>Код статуса «Зондовое питание»: пациент получает питание через зонд.</summary>
+        public const string ProbeFeedingCode = "probe_feeding";
+
         /// <summary>Встроенный набор на случай отсутствия секции в конфиге.</summary>
         public static readonly IReadOnlyList<PatientStatusDefinition> Defaults = new[]
         {
@@ -60,7 +63,7 @@ namespace DailyReport.Services.PatientStatuses
             },
             new PatientStatusDefinition
             {
-                Code = "probe_feeding",
+                Code = ProbeFeedingCode,
                 Label = "Зондовое питание",
                 Order = 47,
                 Portion = PatientStatusPortion.None,
