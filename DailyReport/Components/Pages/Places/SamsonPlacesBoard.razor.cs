@@ -304,6 +304,14 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     public string PortionDocumentDateText =>
         DateOnly.FromDateTime(Calendar.LocalNow).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Подпись кнопки живого порционника: «Порционник на 14.12.2026». Дата —
+    /// следующее число от текущих учётных суток порционника (граница 06:00);
+    /// та же дата печатается в шапке бланка.
+    /// </summary>
+    public string PortionNextDateText =>
+        NextPortionDocumentDay().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
     /// <summary>Признак «после рендера нужно вызвать печать порционника».</summary>
     private bool _printRequested;
 
@@ -996,12 +1004,14 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     /// </summary>
     private void RefreshPortionStamp()
     {
-        var nextDay = Calendar
+        PortionDateText = NextPortionDocumentDay()
+            .ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "г.";
+    }
+
+    private DateOnly NextPortionDocumentDay() =>
+        Calendar
             .GetReportDay(DateTimeOffset.Now, PortionSheetBuilder.DayCutoff)
             .AddDays(1);
-
-        PortionDateText = nextDay.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + "г.";
-    }
 
     /// <summary>
     /// Подставляет дежурную медсестру в нижнюю подпись порционника. Обычная
