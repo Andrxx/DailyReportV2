@@ -3288,6 +3288,12 @@ html.dark {
     text-transform: uppercase;
 }
 
+.visit-print-date {
+    margin-top: 0.5mm;
+    font-size: 9pt;
+    line-height: 1.2;
+}
+
 /* Ширина листа: A4 210 мм минус поля 8 мм слева и справа = 194 мм.
    Бокс 12 + возраст 16 + посещение 27 + выход 34 + пустая 20 = 109 мм,
    остаток (~85 мм) — ФИО. */
@@ -3829,6 +3835,7 @@ html.dark {
 .portion-signs,
 .portion-sign-line,
 .visit-department,
+.visit-print-date,
 .patient-list-department,
 .patient-list-date,
 .patient-info-department,

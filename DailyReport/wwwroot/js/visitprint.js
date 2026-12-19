@@ -53,10 +53,17 @@
         hidden = [];
     }
 
-    window.visitPrint = function () {
+    window.visitPrint = function (printDateText) {
         var sheet = document.getElementById('visit-print');
         if (!sheet) {
             return;
+        }
+
+        // Дату печати обновляем прямо перед печатью: не зависим от того,
+        // успел ли Blazor перерисовать шапку после нажатия кнопки.
+        var dateLine = sheet.querySelector('.visit-print-date');
+        if (dateLine && printDateText) {
+            dateLine.textContent = 'Дата и время печати: ' + printDateText;
         }
 
         var body = document.body;

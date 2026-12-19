@@ -183,8 +183,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     /// </summary>
     public IReadOnlyList<VisitSheetRow> VisitRows { get; private set; } = Array.Empty<VisitSheetRow>();
 
-    /// <summary>Дата в заголовке листа — текущие отчётные сутки.</summary>
-    public string VisitDateText => Calendar.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+    /// <summary>Дата печати в шапке «Листа посещения»; обновляется перед печатью.</summary>
+    public string VisitPrintDateText { get; private set; } = string.Empty;
 
     /// <summary>
     /// Палаты печатного «Списка пациентов»: палата, ФИО, возраст, статусы, код МКБ
@@ -391,6 +391,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         Department = DepartmentServices.GetById(DepartmentId, Context);
         Error = null;
         PatientInfoFormedAt = Calendar.LocalNow;
+        VisitPrintDateText = Calendar.LocalNow.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
         LoadCards();
         RefreshPortionDutyNurse();
         RefreshPortionStamp();
@@ -605,9 +606,12 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     /// </summary>
     public async Task PrintVisitSheet()
     {
+        VisitPrintDateText = Calendar.LocalNow.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+        await InvokeAsync(StateHasChanged);
+
         try
         {
-            await Js.InvokeVoidAsync("visitPrint");
+            await Js.InvokeVoidAsync("visitPrint", VisitPrintDateText);
         }
         catch (JSDisconnectedException)
         {

@@ -3,6 +3,7 @@ using DailyReport.Models;
 using DailyReport.Models.Reports;
 using DailyReport.Models.WardsModels;
 using DailyReport.Services.Documents;
+using DailyReport.Services.Kpp;
 using DailyReport.Services.PatientStatuses;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Personnel;
@@ -13,6 +14,7 @@ using DailyReport.Services.Samson.Refresh;
 using DailyReport.Services.Security;
 using DailyReport.Services.Transportability;
 using DailyReport.Services.Wards;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,8 +22,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-builder.Services.AddDbContext<ApplicationContext>(options => options.UseSqlite(
-    builder.Configuration.GetConnectionString("localDb")));
+builder.Services.AddDbContext<ApplicationContext>((services, options) => options
+    .UseSqlite(builder.Configuration.GetConnectionString("localDb"))
+    .AddInterceptors(services.GetRequiredService<KppSaveChangesInterceptor>()));
 
 builder.Services.AddScoped<DepReportService>();
 builder.Services.AddScoped<AutoFillService>();
@@ -31,6 +34,11 @@ builder.Services.AddScoped<FireReportService>();
 builder.Services.AddScoped<DutyNurseService>();
 builder.Services.AddScoped<PortionDocumentService>();
 builder.Services.AddHostedService<PortionSnapshotBackgroundService>();
+builder.Services.AddScoped<KppVisitSheetService>();
+builder.Services.AddSingleton<KppChangeSignal>();
+builder.Services.AddSingleton<KppSaveChangesInterceptor>();
+builder.Services.AddSingleton<KppSnapshotHub>();
+builder.Services.AddHostedService<KppSnapshotRefreshWorker>();
 builder.Services.AddScoped<PersonelService>();
 builder.Services.AddScoped<DutyService>();
 builder.Services.AddScoped<OutPatientService>();
@@ -133,11 +141,48 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.UseStaticFiles();
+// PWA КПП: /kpp без завершающего слеша ведёт на /kpp/, чтобы совпадал scope
+// Service Worker и корень статики.
+app.Use(async (context, next) =>
+{
+    if (string.Equals(context.Request.Path.Value, "/kpp", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.Redirect("/kpp/");
+        return;
+    }
+
+    await next();
+});
+
+// Статика: для PWA КПП (/kpp/) отдаём index.html по умолчанию и корректный
+// MIME у manifest.webmanifest; сам sw.js не кешируем, чтобы обновления оболочки
+// подхватывались браузером.
+var staticContentTypes = new FileExtensionContentTypeProvider();
+staticContentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = staticContentTypes,
+    OnPrepareResponse = context =>
+    {
+        var path = context.Context.Request.Path.Value ?? string.Empty;
+        if (path.EndsWith("/kpp/sw.js", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith("/kpp/index.html", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/kpp/", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/kpp", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Context.Response.Headers.CacheControl = "no-cache";
+        }
+    }
+});
 app.UseAntiforgery();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+// Установка PWA КПП: /kpp/ отдаёт StaticFiles/index.html (через UseDefaultFiles),
+// /kpp без слеша — редирект на /kpp/ (см. middleware ниже).
 
 var reports = app.MapGroup("/api/reports");
 
@@ -154,5 +199,27 @@ reports.MapPost("/", (DepReportService svc, DepReport report) =>
     svc.AddOrUpdate(report);
     return Results.Ok(report);
 }).WithName("SaveDepReport");
+
+// КПП: текущий снимок «Листа посещений» (только чтение, только поля документа).
+// Снимок собирается из нашей БД; история не хранится. Будущие SSE-события и
+// подписчики добавляются поверх этого же контракта.
+var kpp = app.MapGroup("/api/kpp");
+
+kpp.MapGet("/visit-sheet", async (
+    KppVisitSheetService svc,
+    HttpContext httpContext,
+    CancellationToken cancellationToken) =>
+{
+    httpContext.Response.Headers.CacheControl = "no-store";
+    var snapshot = await svc.BuildAsync(cancellationToken);
+    return Results.Ok(snapshot);
+}).WithName("GetKppVisitSheet");
+
+kpp.MapGet("/visit-sheet/stream", (
+    HttpContext httpContext,
+    KppSnapshotHub hub,
+    CancellationToken cancellationToken) =>
+    KppSseEndpoint.StreamAsync(httpContext, hub, cancellationToken))
+    .WithName("StreamKppVisitSheet");
 
 app.Run();

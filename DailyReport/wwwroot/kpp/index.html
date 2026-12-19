@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f6cbd" />
+    <title>КПП — список пациентов</title>
+    <script>
+        try {
+            var savedTheme = localStorage.getItem('dr-theme');
+            var darkTheme = savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (darkTheme) document.documentElement.classList.add('dark');
+        } catch (e) { }
+    </script>
+    <link rel="manifest" href="/kpp/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/kpp/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/kpp/icons/icon-192.png" />
+    <link rel="stylesheet" href="/kpp/app.css?v=5" />
+    <script src="/kpp/app.js?v=7" defer></script>
+</head>
+<body>
+    <header class="app-header">
+        <div class="header-main">
+            <div class="title-block">
+                <h1>Список пациентов</h1>
+                <p class="subtitle">Пост КПП</p>
+            </div>
+            <div class="header-status">
+                <div class="data-time" id="data-time">Данные: —</div>
+                <div class="status-badge status--loading" id="connection-status" role="status">Загрузка…</div>
+                <div class="header-actions">
+                    <button type="button" class="btn btn-secondary" id="print-btn" disabled>Печать</button>
+                    <button type="button" class="btn btn-secondary" id="refresh-btn">Обновить</button>
+                    <button type="button" class="btn btn-primary" id="install-btn" hidden>Установить приложение</button>
+                </div>
+                <div class="theme-switch" role="group" aria-label="Тема оформления">
+                    <button type="button" class="theme-btn" id="theme-light">Светлая</button>
+                    <button type="button" class="theme-btn" id="theme-dark">Тёмная</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="sticky-top" id="sticky-top">
+        <div class="toolbar">
+            <div class="search-box">
+                <input type="search" id="search-input" placeholder="Поиск по ФИО пациента"
+                       autocomplete="off" autocapitalize="off" spellcheck="false"
+                       aria-label="Поиск по ФИО пациента" />
+                <button type="button" class="search-clear" id="search-clear" hidden
+                        aria-label="Очистить поиск" title="Очистить поиск">×</button>
+            </div>
+            <div class="view-switch" role="group" aria-label="Вид списка">
+                <button type="button" class="view-btn" data-view="departments" id="view-departments">По отделениям</button>
+                <button type="button" class="view-btn" data-view="alpha" id="view-alpha">По алфавиту</button>
+            </div>
+            <div class="search-info" id="search-info" hidden></div>
+        </div>
+        <nav class="dept-nav" id="dept-nav" aria-label="Быстрый переход по отделениям" hidden></nav>
+    </div>
+
+    <main class="content" id="content" aria-live="polite"></main>
+    <div class="print-sheet" id="print-sheet" aria-hidden="true"></div>
+</body>
+</html>

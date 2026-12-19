@@ -1,0 +1,952 @@
+:root {
+    --bg: #f3f6fa;
+    --surface: #ffffff;
+    --surface-alt: #f7f9fc;
+    --border: #d7dee8;
+    --border-strong: #b9c4d2;
+    --text: #1d2733;
+    --muted: #5b6979;
+    --accent: #0f6cbd;
+    --accent-dark: #0b5494;
+    --accent-soft: #e8f2fb;
+    --caregiver-bg: #f1f8f3;
+    --caregiver-border: #a7d4b1;
+    --caregiver-accent: #1d6b36;
+    --warn-bg: #fff4d6;
+    --warn-border: #e0a800;
+    --warn-text: #5c4317;
+    --danger-bg: #fdecec;
+    --danger-border: #e2a0a0;
+    --danger-text: #842029;
+    --ok-bg: #e7f5ea;
+    --ok-border: #9bcfaa;
+    --ok-text: #175e28;
+    --sticky-bg: rgba(243, 246, 250, 0.97);
+    --dept-head-bg: #eaf1f9;
+    --dept-head-text: #12395c;
+    --table-head-bg: #f1f4f8;
+    --table-head-text: #36485c;
+    --table-zebra: #fafcff;
+    --neutral-bg: #eef2f7;
+    --caregiver-head-bg: #e2f2e5;
+    --caregiver-item-bg: rgba(255, 255, 255, 0.7);
+    --sticky-offset: 130px;
+    --shadow: 0 1px 3px rgba(16, 35, 58, 0.08);
+}
+
+html.dark {
+    color-scheme: dark;
+    --bg: #121820;
+    --surface: #1e252e;
+    --surface-alt: #252d37;
+    --border: #36414d;
+    --border-strong: #4b5968;
+    --text: #e6ecf2;
+    --muted: #aebac7;
+    --accent: #4a9fe0;
+    --accent-dark: #3b82bd;
+    --accent-soft: #1d3348;
+    --caregiver-bg: #1b2a21;
+    --caregiver-border: #3e6a4c;
+    --caregiver-accent: #8ed4a2;
+    --warn-bg: #382f15;
+    --warn-border: #8c7224;
+    --warn-text: #f0dea4;
+    --danger-bg: #3a1f23;
+    --danger-border: #8c4a53;
+    --danger-text: #f0b3ba;
+    --ok-bg: #1d3224;
+    --ok-border: #3f754f;
+    --ok-text: #a7ddb5;
+    --sticky-bg: rgba(18, 24, 32, 0.97);
+    --dept-head-bg: #203244;
+    --dept-head-text: #cfe3f7;
+    --table-head-bg: #252d37;
+    --table-head-text: #c1cdd9;
+    --table-zebra: #222a33;
+    --neutral-bg: #2b3440;
+    --caregiver-head-bg: #203529;
+    --caregiver-item-bg: rgba(255, 255, 255, 0.05);
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Noto Sans", Roboto, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+button,
+input {
+    font: inherit;
+}
+
+.app-header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+}
+
+.header-main {
+    max-width: 1500px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+}
+
+.title-block h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+}
+
+.subtitle {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.header-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+}
+
+.data-time {
+    font-size: 14px;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.status--online {
+    background: var(--ok-bg);
+    border-color: var(--ok-border);
+    color: var(--ok-text);
+}
+
+.status--offline {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    color: var(--warn-text);
+}
+
+.status--loading {
+    background: var(--surface-alt);
+    color: var(--muted);
+}
+
+.header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* Переключатель темы — как в верхней панели основного приложения. */
+.theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-alt);
+}
+
+.theme-btn {
+    border: none;
+    border-radius: 3px;
+    padding: 5px 11px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.theme-btn:hover {
+    color: var(--text);
+}
+
+.theme-btn.active {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: var(--shadow);
+}
+
+.btn {
+    border-radius: 5px;
+    border: 1px solid var(--border-strong);
+    padding: 6px 14px;
+    cursor: pointer;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+    background: var(--surface-alt);
+}
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--accent-dark);
+}
+
+.sticky-top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--sticky-bg);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 2px 6px rgba(16, 35, 58, 0.06);
+}
+
+.toolbar {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 10px 20px 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+}
+
+.search-box {
+    position: relative;
+    flex: 1 1 320px;
+    max-width: 560px;
+}
+
+.search-box input {
+    width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 8px 34px 8px 12px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 15px;
+}
+
+.search-box input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+.search-clear {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.search-clear:hover {
+    background: var(--surface-alt);
+    color: var(--text);
+}
+
+.view-switch {
+    display: inline-flex;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--surface);
+}
+
+.view-btn {
+    border: none;
+    background: transparent;
+    padding: 7px 14px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.view-btn + .view-btn {
+    border-left: 1px solid var(--border-strong);
+}
+
+.view-btn:hover {
+    background: var(--surface-alt);
+    color: var(--text);
+}
+
+.view-btn.active {
+    background: var(--accent);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.search-info {
+    color: var(--accent-dark);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.dept-nav {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 0 20px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.dept-nav[hidden] {
+    display: none;
+}
+
+.dept-nav-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--accent-dark);
+    text-decoration: none;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.dept-nav-link:hover {
+    background: var(--accent-soft);
+    border-color: #a9c9e6;
+}
+
+.dept-nav-link.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.content {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 16px 20px 40px;
+}
+
+.empty-state {
+    max-width: 620px;
+    margin: 48px auto;
+    padding: 28px 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    text-align: center;
+}
+
+.empty-state h2 {
+    margin: 0 0 8px;
+    font-size: 20px;
+}
+
+.empty-state p {
+    margin: 0 0 16px;
+    color: var(--muted);
+}
+
+.department-card {
+    margin: 0 0 22px;
+    padding: 0 0 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    scroll-margin-top: calc(var(--sticky-offset) + 12px);
+    overflow: hidden;
+}
+
+.department-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding: 12px 16px;
+    background: var(--dept-head-bg);
+    border-bottom: 1px solid var(--border);
+}
+
+.department-header h2 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--dept-head-text);
+}
+
+.counts-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.counts-line strong {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.counts-line--small {
+    font-size: 12px;
+}
+
+.ward-card {
+    margin: 12px 14px 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.ward-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 14px;
+    padding: 8px 12px;
+    background: var(--surface-alt);
+    border-bottom: 1px solid var(--border);
+}
+
+.ward-header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.ward-part {
+    padding: 8px 12px 12px;
+}
+
+.ward-part--patients {
+    background: var(--surface);
+}
+
+.ward-part--caregivers {
+    background: var(--caregiver-bg);
+    border-top: 2px dashed var(--caregiver-border);
+    padding-top: 10px;
+}
+
+.part-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+}
+
+.ward-part--caregivers .part-title {
+    color: var(--caregiver-accent);
+}
+
+.part-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text);
+}
+
+.caregiver-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.caregiver-list li {
+    padding: 3px 8px;
+    background: var(--caregiver-item-bg);
+    border-left: 3px solid var(--caregiver-border);
+    border-radius: 3px;
+    font-size: 14px;
+}
+
+.muted {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.data-table th,
+.data-table td {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    vertical-align: middle;
+    text-align: left;
+}
+
+.data-table thead th {
+    background: var(--table-head-bg);
+    color: var(--table-head-text);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.data-table tbody tr:nth-child(even) td {
+    background: var(--table-zebra);
+}
+
+.data-table tbody tr.empty-row td {
+    height: 28px;
+    background: var(--surface);
+}
+
+.data-table .cell-center {
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* ФИО пациентов крупнее основного текста таблицы на 4px. */
+.data-table td.patient-name {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+/* Посещения и выход за территорию показываются всегда, с цветовой кодировкой. */
+.access-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.access-tag--allow {
+    background: var(--ok-bg);
+    border-color: var(--ok-border);
+    color: var(--ok-text);
+}
+
+.access-tag--deny {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+}
+
+.access-tag--warn {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    color: var(--warn-text);
+}
+
+.access-tag--neutral {
+    background: var(--neutral-bg);
+    border-color: var(--border);
+    color: var(--muted);
+}
+
+.ward-part--patients .data-table th:nth-child(1),
+.ward-part--patients .data-table td:nth-child(1) {
+    width: 72px;
+}
+
+.ward-part--patients .data-table th:nth-child(3),
+.ward-part--patients .data-table td:nth-child(3) {
+    width: 82px;
+}
+
+.hospital-summary {
+    margin: 0 0 16px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+}
+
+.hospital-summary h2 {
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(150px, 1fr));
+    gap: 10px;
+}
+
+.stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-alt);
+}
+
+.stat-card span {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.stat-card strong {
+    font-size: 24px;
+    line-height: 1.1;
+    color: var(--dept-head-text);
+}
+
+.alpha-section {
+    margin: 0 0 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+.alpha-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding: 11px 14px;
+    background: var(--dept-head-bg);
+    border-bottom: 1px solid var(--border);
+}
+
+.alpha-section-header h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.alpha-caregivers {
+    margin: 0 0 18px;
+    background: var(--caregiver-bg);
+    border: 1px solid var(--caregiver-border);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+.alpha-caregivers .alpha-section-header {
+    background: var(--caregiver-head-bg);
+    border-bottom-color: var(--caregiver-border);
+}
+
+.alpha-caregivers .alpha-section-header h2 {
+    color: var(--caregiver-accent);
+}
+
+.alpha-table-wrap {
+    padding: 0 0 2px;
+}
+
+.sort-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sort-btn:hover {
+    color: var(--accent-dark);
+}
+
+.sort-indicator {
+    font-size: 11px;
+}
+
+.no-results {
+    padding: 22px 16px;
+    text-align: center;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+@media (max-width: 760px) {
+    .app-header,
+    .toolbar,
+    .dept-nav,
+    .content {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    .stat-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .department-header,
+    .ward-header {
+        align-items: flex-start;
+    }
+}
+
+/* ==========================================================================
+   Печатная форма КПП. На экране лежит вне видимой области (нужна для замера
+   ширины колонки транспортабельности), при печати показывается вместо UI.
+   A4 книжная, поля 6/8 мм, таблица в стиле «Листа посещения».
+   ========================================================================== */
+
+.print-sheet {
+    position: fixed;
+    left: -10000px;
+    top: 0;
+    width: 194mm;
+    visibility: hidden;
+    pointer-events: none;
+    color: #000000;
+    background: #ffffff;
+    font-family: "Times New Roman", "Liberation Serif", serif;
+    font-size: 10pt;
+    line-height: 1.15;
+}
+
+.print-header {
+    margin: 0 0 3mm;
+    text-align: center;
+}
+
+.print-title {
+    font-size: 14pt;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    line-height: 1.15;
+}
+
+.print-meta {
+    margin-top: 0.8mm;
+    font-size: 10pt;
+    line-height: 1.15;
+}
+
+.print-counts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5mm 6mm;
+    margin-top: 1mm;
+    font-size: 10pt;
+    line-height: 1.15;
+}
+
+.print-counts strong {
+    font-weight: 700;
+}
+
+.print-department {
+    margin: 0 0 4mm;
+}
+
+.print-department-title {
+    margin: 0 0 1.5mm;
+    padding-bottom: 0.5mm;
+    border-bottom: 0.75pt solid #000000;
+    font-size: 12pt;
+    font-weight: 700;
+    line-height: 1.15;
+    break-after: avoid;
+    page-break-after: avoid;
+}
+
+.print-ward {
+    margin: 0 0 3mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.print-ward-title {
+    margin: 0 0 0.8mm;
+    font-size: 10.5pt;
+    font-weight: 700;
+    line-height: 1.15;
+    break-after: avoid;
+    page-break-after: avoid;
+}
+
+.print-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 10pt;
+    line-height: 1.15;
+}
+
+.print-table thead {
+    display: table-header-group;
+}
+
+.print-table th,
+.print-table td {
+    padding: 0.7mm 0.9mm;
+    border: 0.5pt solid #000000;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.print-table thead th {
+    font-weight: 700;
+    text-align: center;
+    background: #f0f0f0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.print-cell-center {
+    text-align: center !important;
+}
+
+.print-empty-row td {
+    height: 5.5mm;
+}
+
+.print-transport-text {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.print-caregivers {
+    margin-top: 1mm;
+    padding: 1mm 1.5mm;
+    border: 0.5pt solid #000000;
+    background: #f5f5f5;
+    font-size: 9.5pt;
+    line-height: 1.2;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.print-caregivers-title {
+    font-weight: 700;
+}
+
+@media print {
+    @page {
+        size: portrait;
+        margin: 6mm 8mm;
+    }
+
+    html,
+    body {
+        margin: 0;
+        padding: 0;
+        background: #ffffff;
+    }
+
+    body {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .app-header,
+    .sticky-top,
+    #content {
+        display: none !important;
+    }
+
+    .print-sheet {
+        position: static;
+        left: auto;
+        top: auto;
+        width: auto;
+        max-width: none;
+        visibility: visible;
+        display: block !important;
+        pointer-events: auto;
+    }
+}

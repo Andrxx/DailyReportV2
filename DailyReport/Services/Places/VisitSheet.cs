@@ -8,6 +8,19 @@ public sealed class VisitSheetRow
 {
     public string Ward { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Полное нормализованное имя палаты/бокса без сокращения до 4 символов
+    /// (для экранных списков и снимка КПП; в печатном бланке используется
+    /// укороченный <see cref="Ward"/>).
+    /// </summary>
+    public string WardName { get; init; } = string.Empty;
+
+    /// <summary>Номер койки пациента (для пустого места палаты — пусто).</summary>
+    public string Bed { get; init; } = string.Empty;
+
+    /// <summary>Код транспортабельности из БД (для пустого места палаты — пусто).</summary>
+    public string TransportabilityCode { get; init; } = string.Empty;
+
     public string Name { get; init; } = string.Empty;
 
     public string Age { get; init; } = string.Empty;
@@ -107,6 +120,7 @@ public static class VisitSheetBuilder
         foreach (var box in boxes)
         {
             var wardLabel = WardLabel(box.Number);
+            var wardName = WardName(box.Number);
             var boxPatients = box.Patients
                 .OrderBy(patient => (patient.Name ?? string.Empty).Trim(), StringComparer.CurrentCulture)
                 .ThenBy(patient => patient.Id)
@@ -121,6 +135,9 @@ public static class VisitSheetBuilder
                     rows.Add(new VisitSheetRow
                     {
                         Ward = wardLabel,
+                        WardName = wardName,
+                        Bed = (patient.BedNumber ?? string.Empty).Trim(),
+                        TransportabilityCode = (patient.Transportability ?? string.Empty).Trim(),
                         Name = (patient.Name ?? string.Empty).Trim(),
                         Age = PatientAge.Format(patient),
                         Visit = PatientVisitCatalog.SheetText(patient.Visit),
@@ -130,7 +147,7 @@ public static class VisitSheetBuilder
                 else
                 {
                     // Свободное место: номер бокса остаётся, остальные клетки пустые.
-                    rows.Add(new VisitSheetRow { Ward = wardLabel });
+                    rows.Add(new VisitSheetRow { Ward = wardLabel, WardName = wardName });
                 }
             }
         }
@@ -192,6 +209,16 @@ public static class VisitSheetBuilder
         }
 
         return text.Length <= 4 ? text : text[..4];
+    }
+
+    /// <summary>
+    /// Полное имя палаты/бокса: числовой номер как есть, нечисловое имя
+    /// («Рем зал») — целиком, без места — «Н».
+    /// </summary>
+    public static string WardName(string? wardNumber)
+    {
+        var text = NormalizeWardNumber(wardNumber);
+        return text.Length == 0 ? "Н" : text;
     }
 
     private static int CompareBoxes(string? left, string? right)
