@@ -15,8 +15,8 @@
     <link rel="manifest" href="/kpp/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/kpp/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/kpp/icons/icon-192.png" />
-    <link rel="stylesheet" href="/kpp/app.css?v=5" />
-    <script src="/kpp/app.js?v=7" defer></script>
+    <link rel="stylesheet" href="/kpp/app.css?v=8" />
+    <script src="/kpp/app.js?v=8" defer></script>
 </head>
 <body>
     <header class="app-header">
@@ -60,6 +60,10 @@
     </div>
 
     <main class="content" id="content" aria-live="polite"></main>
+    <div class="connection-banner" id="connection-banner" role="alert" hidden>
+        <div class="connection-banner-title">Нет связи с сервером</div>
+        <div class="connection-banner-text" id="connection-banner-text"></div>
+    </div>
     <div class="print-sheet" id="print-sheet" aria-hidden="true"></div>
 </body>
 </html>

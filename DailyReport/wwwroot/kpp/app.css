@@ -154,9 +154,49 @@ input {
 }
 
 .status--offline {
-    background: var(--warn-bg);
-    border-color: var(--warn-border);
-    color: var(--warn-text);
+    background: #b02a37;
+    border-color: #7d1723;
+    color: #ffffff;
+}
+
+/* Закреплённый баннер потери связи с сервером: виден в любом месте страницы. */
+.connection-banner {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 16px;
+    padding: 12px 20px;
+    background: #b02a37;
+    border-top: 3px solid #7d1723;
+    color: #ffffff;
+    text-align: center;
+    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.connection-banner[hidden] {
+    display: none;
+}
+
+.connection-banner-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.connection-banner-text {
+    font-size: 14px;
+    font-weight: 500;
+}
+
+body.connection-offline .content {
+    padding-bottom: 100px;
 }
 
 .status--loading {
@@ -935,7 +975,8 @@ input {
 
     .app-header,
     .sticky-top,
-    #content {
+    #content,
+    .connection-banner {
         display: none !important;
     }
 

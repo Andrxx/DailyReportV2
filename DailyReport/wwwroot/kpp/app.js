@@ -23,6 +23,8 @@
     const els = {
         dataTime: document.getElementById('data-time'),
         connectionStatus: document.getElementById('connection-status'),
+        connectionBanner: document.getElementById('connection-banner'),
+        connectionBannerText: document.getElementById('connection-banner-text'),
         printBtn: document.getElementById('print-btn'),
         refreshBtn: document.getElementById('refresh-btn'),
         installBtn: document.getElementById('install-btn'),
@@ -254,6 +256,16 @@
             badge.textContent = 'Нет связи с сервером';
         } else {
             badge.textContent = 'Загрузка…';
+        }
+
+        const offline = status === 'offline';
+        els.connectionBanner.hidden = !offline;
+        document.body.classList.toggle('connection-offline', offline);
+
+        if (offline) {
+            els.connectionBannerText.textContent = state.snapshot
+                ? `Показаны данные на ${formatDataTime(state.snapshot.dataAt)}. Проверьте подключение к внутренней сети.`
+                : 'Локального снимка ещё нет. Проверьте подключение к внутренней сети и повторите попытку.';
         }
     }
 
