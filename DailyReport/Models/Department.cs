@@ -114,5 +114,28 @@ namespace DailyReport.Models
                     }
             }
         }
+
+        /// <summary>
+        /// Короткое имя отделения для печатного порционника: инфекционные
+        /// отделения 1–8 печатаются как «1 ИО» … «8 ИО», ОРИТ остаётся «ОРИТ»,
+        /// остальные названия не меняются. Маппинг однозначный по <see cref="Allias"/>
+        /// (при отсутствии — по <see cref="Id"/>), отдельное поле не требуется.
+        /// </summary>
+        public string ToPortionName()
+        {
+            var number = Allias > 0 ? Allias : Id;
+
+            if (number is >= 1 and <= 8)
+            {
+                return $"{number} ИО";
+            }
+
+            if (number == 90)
+            {
+                return "ОРИТ";
+            }
+
+            return Name ?? string.Empty;
+        }
     }
 }

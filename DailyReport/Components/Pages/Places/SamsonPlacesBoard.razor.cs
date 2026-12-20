@@ -186,6 +186,9 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     /// <summary>Дата печати в шапке «Листа посещения»; обновляется перед печатью.</summary>
     public string VisitPrintDateText { get; private set; } = string.Empty;
 
+    /// <summary>Название отделения в печатном порционнике: 1–8 → «N ИО», ОРИТ — «ОРИТ».</summary>
+    public string PortionDepartmentName => Department?.ToPortionName() ?? string.Empty;
+
     /// <summary>
     /// Палаты печатного «Списка пациентов»: палата, ФИО, возраст, статусы, код МКБ
     /// и стол. Строк на палату — по числу мест плюс строки ухаживающих; строятся
