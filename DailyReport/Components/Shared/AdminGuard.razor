@@ -1,0 +1,33 @@
+@using DailyReport.Models.Security
+@using DailyReport.Services.Security
+@inject CurrentUserService CurrentUser
+
+@if (Ready)
+{
+    if (Allowed)
+    {
+        @ChildContent
+    }
+    else
+    {
+        <AccessDeniedMessage Title="@(IsAuthenticated ? "Доступ запрещён" : "Требуется вход")"
+                             Message="@(IsAuthenticated ? "Раздел доступен только администратору." : "Для доступа к разделу войдите в систему.")"
+                             ShowLoginLink="@(!IsAuthenticated)" />
+    }
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool Ready;
+    private bool Allowed;
+    private bool IsAuthenticated;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await CurrentUser.GetCurrentUserAsync();
+        IsAuthenticated = user is not null;
+        Allowed = user?.Role == UserRole.Admin;
+        Ready = true;
+    }
+}

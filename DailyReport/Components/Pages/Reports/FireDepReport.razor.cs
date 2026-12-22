@@ -5,6 +5,7 @@ using DailyReport.Services.Personnel;
 using DailyReport.Services.Reports;
 using DailyReport.Services.Reporting;
 using DailyReport.Services.Samson.Mart;
+using DailyReport.Services.Security;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using FireReportEntity = DailyReport.Models.Reports.FireReport;
@@ -27,8 +28,13 @@ namespace DailyReport.Components.Pages.Reports
         [Inject] private ApplicationContext Context { get; set; } = null!;
         [Inject] private IJSRuntime JsRuntime { get; set; } = null!;
         [Inject] private SamsonMartImportService SamsonImporter { get; set; } = null!;
+        [Inject] private CurrentUserService CurrentUser { get; set; } = null!;
 
         [Parameter] public int DepartmentId { get; set; }
+
+        public bool AccessDenied { get; private set; }
+        public bool LoginRequired { get; private set; }
+        public string AccessDeniedMessage { get; private set; } = "У вас нет доступа к этой странице.";
 
         public Department? Department { get; set; }
 
@@ -78,8 +84,19 @@ namespace DailyReport.Components.Pages.Reports
             : "Запросить численность людей (взрослые, дети, уход, нетранспортабельные) " +
               "из витрины МИАС. Персонал остаётся ручным вводом.";
 
-        protected override void OnInitialized()
+        protected override async Task OnInitializedAsync()
         {
+            var access = await CurrentUser.CheckDepartmentPageAsync(DepartmentId, requiresAuthWhenFlagOn: false);
+            if (access != PageAccessResult.Allowed)
+            {
+                AccessDenied = true;
+                LoginRequired = access == PageAccessResult.LoginRequired;
+                AccessDeniedMessage = LoginRequired
+                    ? "Для доступа к странице войдите в систему."
+                    : "Нет доступа к этому подразделению.";
+                return;
+            }
+
             Department = DepartmentServices.GetById(DepartmentId, Context);
             if (Department is null) return;
 

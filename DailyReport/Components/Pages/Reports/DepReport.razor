@@ -4,6 +4,14 @@
 
 <PageTitle>@(Department is null ? "Сводка отделения" : "Сводка — " + Department.Name)</PageTitle>
 
+@if (AccessDenied)
+{
+    <AccessDeniedMessage Title="@(LoginRequired ? "Требуется вход" : "Доступ запрещён")"
+                         Message="@AccessDeniedMessage"
+                         ShowLoginLink="@LoginRequired" />
+}
+else
+{
 <div class="report-layout">
     <p class="mb-2 text-sm report-no-print">
         <a href="/" class="fluent-link">&larr; К списку отделений</a>
@@ -382,33 +390,40 @@
                 else
                 {
                     <p class="report-eyebrow">Сводка за прошлые отчётные сутки</p>
-                    <p class="report-hint">
-                        Выберите дату отчётных суток в календаре и введите пароль. Прямыми ссылками и через адресную строку прошлые сутки не открываются.
-                    </p>
+                    @if (CanEditPastReports)
+                    {
+                        <p class="report-hint">
+                            Выберите дату отчётных суток в календаре. Прошлые сутки доступны
+                            администратору и оператору; прямые ссылки на прошлые даты не работают.
+                        </p>
 
-                    <div class="report-unlock-row">
-                        <div class="report-unlock-field">
-                            <label class="report-meta-label" for="unlockPickDate">Дата отчётных суток</label>
-                            <input id="unlockPickDate" type="date" class="fluent-input"
-                                   min="@MinPickDate" max="@MaxPickDate" @bind="PickDate" />
+                        <div class="report-unlock-row">
+                            <div class="report-unlock-field">
+                                <label class="report-meta-label" for="unlockPickDate">Дата отчётных суток</label>
+                                <input id="unlockPickDate" type="date" class="fluent-input"
+                                       min="@MinPickDate" max="@MaxPickDate" @bind="PickDate" />
+                            </div>
+                            <button type="button" class="fluent-btn-accent" @onclick="Unlock">Перейти</button>
                         </div>
-                        <div class="report-unlock-field">
-                            <label class="report-meta-label" for="unlockPassword">Пароль</label>
-                            <input id="unlockPassword" type="password" class="fluent-input" @bind="UnlockPassword" @bind:event="oninput" />
-                        </div>
-                        <button type="button" class="fluent-btn-accent" @onclick="Unlock">Перейти</button>
-                    </div>
+                    }
+                    else
+                    {
+                        <p class="report-hint">
+                            Редактирование сводки за прошлые отчётные сутки доступно администратору и оператору.
+                        </p>
+                        @if (!IsAuthenticated)
+                        {
+                            <p class="report-hint"><a href="/login" class="fluent-link">Войти</a></p>
+                        }
+                    }
 
                     @if (!string.IsNullOrEmpty(UnlockError))
                     {
                         <p class="report-unlock-error">@UnlockError</p>
-                    }
-                    @if (!string.IsNullOrEmpty(AccessUnavailableReason))
-                    {
-                        <p class="report-hint">@AccessUnavailableReason</p>
                     }
                 }
             </div>
         }
     </div>
 </div>
+}

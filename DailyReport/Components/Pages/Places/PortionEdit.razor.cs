@@ -48,11 +48,17 @@ public partial class PortionEdit : ComponentBase
 
     [Inject] private PortionEditSession Session { get; set; } = default!;
 
+    [Inject] private CurrentUserService CurrentUser { get; set; } = default!;
+
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     [Inject] private ILogger<PortionEdit> Logger { get; set; } = default!;
 
     [Parameter] public int DepartmentId { get; set; }
+
+    public bool AccessDenied { get; private set; }
+    public bool LoginRequired { get; private set; }
+    public string AccessDeniedMessage { get; private set; } = "У вас нет доступа к этой странице.";
 
     /// <summary>Отчётные сутки в ссылке (?date=yyyy-MM-dd); по умолчанию вчерашние.</summary>
     [SupplyParameterFromQuery(Name = "date")]
@@ -123,6 +129,21 @@ public partial class PortionEdit : ComponentBase
 
     protected override async Task OnParametersSetAsync()
     {
+        var access = await CurrentUser.CheckDepartmentPageAsync(DepartmentId, requiresAuthWhenFlagOn: true);
+        if (access != PageAccessResult.Allowed)
+        {
+            AccessDenied = true;
+            LoginRequired = access == PageAccessResult.LoginRequired;
+            AccessDeniedMessage = LoginRequired
+                ? "Для доступа к редактированию порционника войдите в систему."
+                : "Нет доступа к редактированию порционника этого отделения.";
+            Department = null;
+            Rows = new();
+            return;
+        }
+
+        AccessDenied = false;
+        LoginRequired = false;
         Department = DepartmentServices.GetById(DepartmentId, Context);
 
         if (!_dateInitialized)

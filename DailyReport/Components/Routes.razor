@@ -2,7 +2,20 @@
 
 <Router AppAssembly="typeof(Program).Assembly">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated == true)
+                {
+                    <AccessDeniedMessage Message="У вас нет доступа к этому разделу." />
+                }
+                else
+                {
+                    <AccessDeniedMessage Title="Требуется вход"
+                                         Message="Для доступа к этой странице войдите в систему."
+                                         ShowLoginLink="true" />
+                }
+            </NotAuthorized>
+        </AuthorizeRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
     <NotFound>

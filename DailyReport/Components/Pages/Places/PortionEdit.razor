@@ -6,6 +6,14 @@
 
 <PageTitle>Редактирование порционника</PageTitle>
 
+@if (AccessDenied)
+{
+    <AccessDeniedMessage Title="@(LoginRequired ? "Требуется вход" : "Доступ запрещён")"
+                         Message="@AccessDeniedMessage"
+                         ShowLoginLink="@LoginRequired" />
+}
+else
+{
 <div class="portion-edit-layout">
     <p class="mb-2 text-sm">
         <a href="/samson/places/@DepartmentId" class="fluent-link">&larr; К доске отделения</a>
@@ -238,3 +246,4 @@
         </div>
     }
 </div>
+}

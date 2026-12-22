@@ -1,0 +1,22 @@
+<div class="mx-auto mt-8 max-w-xl rounded-card border border-stroke bg-neutral-layer-2 p-6 text-center shadow-card">
+    <h1 class="page-title">@Title</h1>
+    <p class="mt-2 text-foreground-2">@Message</p>
+    <p class="mt-4">
+        @if (ShowLoginLink)
+        {
+            <a href="/login" class="fluent-link">Войти</a>
+        }
+        else
+        {
+            <a href="/" class="fluent-link">На главную</a>
+        }
+    </p>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Доступ запрещён";
+
+    [Parameter] public string Message { get; set; } = "У вас нет доступа к этой странице.";
+
+    [Parameter] public bool ShowLoginLink { get; set; }
+}

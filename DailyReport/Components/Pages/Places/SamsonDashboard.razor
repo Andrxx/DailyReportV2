@@ -3,6 +3,14 @@
 
 <PageTitle>Боксы — все отделения</PageTitle>
 
+@if (AccessDenied)
+{
+    <AccessDeniedMessage Title="@(LoginRequired ? "Требуется вход" : "Доступ запрещён")"
+                         Message="@AccessDeniedMessage"
+                         ShowLoginLink="@LoginRequired" />
+}
+else
+{
 <div class="samson-dash">
     <header class="samson-dash-head">
         <div class="samson-dash-headline">
@@ -146,3 +154,4 @@
         </div>
     }
 </div>
+}

@@ -24,7 +24,7 @@ namespace DailyReport.Components.Pages.Reports
         [Inject] private AutoFillService AutoFill { get; set; } = null!;
         [Inject] private PersonelService PersonelService { get; set; } = null!;
         [Inject] private ReportingCalendar Calendar { get; set; } = null!;
-        [Inject] private IAccessControl AccessControl { get; set; } = null!;
+        [Inject] private CurrentUserService CurrentUser { get; set; } = null!;
         [Inject] private IConfiguration AppConfig { get; set; } = null!;
         [Inject] private ApplicationContext Context { get; set; } = null!;
         [Inject] private NavigationManager Navigation { get; set; } = null!;
@@ -108,17 +108,31 @@ namespace DailyReport.Components.Pages.Reports
         /// <summary>Нижняя граница календаря.</summary>
         public string MinPickDate => MinReportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-        /// <summary>Пароль, введённый в форму перехода к прошлым датам.</summary>
-        public string UnlockPassword { get; set; } = string.Empty;
-
         /// <summary>Текст последней ошибки перехода.</summary>
         public string? UnlockError { get; set; }
 
-        /// <summary>Причина, по которой прошлые даты недоступны, или null если доступ возможен.</summary>
-        public string? AccessUnavailableReason => AccessControl.GetUnavailableReason(AccessRights.PastReports);
+        public bool AccessDenied { get; private set; }
+        public bool LoginRequired { get; private set; }
+        public string AccessDeniedMessage { get; private set; } = "У вас нет доступа к этой странице.";
+        public bool IsAuthenticated { get; private set; }
+        public bool CanEditPastReports { get; private set; }
 
         protected override async Task OnInitializedAsync()
         {
+            var access = await CurrentUser.CheckDepartmentPageAsync(DepartmentId, requiresAuthWhenFlagOn: false);
+            if (access != PageAccessResult.Allowed)
+            {
+                AccessDenied = true;
+                LoginRequired = access == PageAccessResult.LoginRequired;
+                AccessDeniedMessage = LoginRequired
+                    ? "Для доступа к странице войдите в систему."
+                    : "Нет доступа к этому отделению.";
+                return;
+            }
+
+            IsAuthenticated = await CurrentUser.GetCurrentUserAsync() is not null;
+            CanEditPastReports = await CurrentUser.CanEditPastReportsAsync(DepartmentId);
+
             Department = await Task.Run(() => DepartmentServices.GetById(DepartmentId, Context));
             if (Department is null) return;
 
@@ -193,7 +207,8 @@ namespace DailyReport.Components.Pages.Reports
         }
 
         /// <summary>
-        /// Открытие сводки за дату, выбранную в календаре, по паролю.
+        /// Открытие сводки за дату, выбранную в календаре.
+        /// Доступно администратору и оператору с учётом доступа к отделению.
         /// </summary>
         private async Task Unlock()
         {
@@ -217,14 +232,11 @@ namespace DailyReport.Components.Pages.Reports
                 return;
             }
 
-            if (!AccessControl.IsGranted(AccessRights.PastReports, UnlockPassword))
+            if (!await CurrentUser.CanEditPastReportsAsync(DepartmentId))
             {
-                UnlockError = "Неверный пароль.";
-                UnlockPassword = string.Empty;
+                UnlockError = "Недостаточно прав для редактирования прошлых суток.";
                 return;
             }
-
-            UnlockPassword = string.Empty;
 
             ReportDate = PickDate.Value;
             await LoadReportAsync();
@@ -277,6 +289,13 @@ namespace DailyReport.Components.Pages.Reports
         private async Task Save()
         {
             if (Report is null) return;
+
+            if (IsPastDay && !await CurrentUser.CanEditPastReportsAsync(DepartmentId))
+            {
+                UnlockError = "Недостаточно прав для сохранения прошлых суток.";
+                return;
+            }
+
             Report.dutyNurse = DutyNurse;
             // «Состоит» — вычисляемое поле. В упрощённой форме (КДО, платные услуги)
             // present — это «Обратилось», его вводят руками, поэтому формула не применяется.

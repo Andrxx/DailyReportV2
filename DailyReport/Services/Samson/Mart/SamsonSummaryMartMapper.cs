@@ -1,3 +1,5 @@
+using DailyReport.Services.Samson;
+
 namespace DailyReport.Services.Samson.Mart
 {
     /// <summary>
@@ -65,7 +67,7 @@ namespace DailyReport.Services.Samson.Mart
     ///   а витрина присылает свой <c>OrgStructure.id</c> или только имя;
     /// - <c>NULL</c>/пустая строка → <c>null</c> (данных нет, наше поле не меняется),
     ///   <c>false</c> в boolean → признака нет (пишется и затирает ручное);
-    /// - код МКБ пишется без точки (<c>J18.9</c> → <c>J189</c>), пол — «М»/«Ж»;
+    /// - код МКБ пишется с сохранением точки (<c>J18.9</c> → <c>J18.9</c>), пол — «М»/«Ж»;
     /// - витрина полная: кислород, соцстатусы, транспортабельность и закрытые
     ///   движения в ней есть, поэтому <see cref="SamsonMartRow.ClinicalDetailsMissing"/>
     ///   и <see cref="SamsonMartSlice.ClosedMovementsMissing"/> здесь НЕ выставляются.
@@ -187,11 +189,11 @@ namespace DailyReport.Services.Samson.Mart
             };
         }
 
-        /// <summary>Код МКБ без точки: <c>J18.9</c> → <c>J189</c> (так у нас в <c>Patients.MkbCode</c>).</summary>
+        /// <summary>Код МКБ с сохранением точки: <c>j18.9</c> → <c>J18.9</c> (для <c>Patients.MkbCode</c>).</summary>
         private static string? NormalizeMkb(string? value)
         {
             var trimmed = TrimmedOrNull(value);
-            return trimmed?.Replace(".", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+            return trimmed is null ? null : SamsonMkbClassifier.NormalizeForStorage(trimmed);
         }
     }
 }

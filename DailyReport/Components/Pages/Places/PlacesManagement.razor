@@ -4,6 +4,14 @@
 
 <PageTitle>Места</PageTitle>
 
+@if (AccessDenied)
+{
+    <AccessDeniedMessage Title="@(LoginRequired ? "Требуется вход" : "Доступ запрещён")"
+                         Message="@AccessDeniedMessage"
+                         ShowLoginLink="@LoginRequired" />
+}
+else
+{
 <div class="max-w-[108rem] px-4 py-6">
     <p class="mb-2 text-sm"><a href="/places" class="fluent-link">&larr; Места</a></p>
 
@@ -167,3 +175,4 @@
         }
     }
 </div>
+}

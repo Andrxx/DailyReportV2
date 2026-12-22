@@ -5,26 +5,34 @@
 
 <PageTitle>Пациенты (Самсон)</PageTitle>
 
-<h1 class="page-title text-center">Пациенты (Самсон)</h1>
-
-<MartRefreshBar Compact="true" />
-
-@if (Departments.Count == 0)
+@if (AccessDenied)
 {
-    <div class="mx-auto mt-4 max-w-xl rounded-card border border-stroke bg-neutral-layer-2 p-6 text-center text-foreground-3 shadow-card">
-        Отделений с боксами нет.
-    </div>
+    <AccessDeniedMessage Title="@(LoginRequired ? "Требуется вход" : "Доступ запрещён")"
+                         Message="@AccessDeniedMessage"
+                         ShowLoginLink="@LoginRequired" />
 }
 else
 {
-    <div class="samson-index">
-        @foreach (var dep in Departments)
-        {
-            <div class="samson-index-item">
-                <a href="@WardRoutes.SamsonDepartment(dep.Id)" class="fluent-link">@dep.Name</a>
-                <MartDepartmentTime DepartmentId="dep.Id" />
-            </div>
-        }
-        <a href="@WardRoutes.SamsonDashboard" class="fluent-link">Вся больница</a>
-    </div>
+    <h1 class="page-title text-center">Пациенты (Самсон)</h1>
+
+    <MartRefreshBar Compact="true" />
+
+    @if (Departments.Count == 0)
+    {
+        <div class="mx-auto mt-4 max-w-xl rounded-card border border-stroke bg-neutral-layer-2 p-6 text-center text-foreground-3 shadow-card">
+            Отделений с боксами нет.
+        </div>
+    }
+    else
+    {
+        <div class="samson-index">
+            @foreach (var dep in Departments)
+            {
+                <div class="samson-index-item">
+                    <a href="@WardRoutes.SamsonDepartment(dep.Id)" class="fluent-link">@dep.Name</a>
+                    <MartDepartmentTime DepartmentId="dep.Id" />
+                </div>
+            }
+        </div>
+    }
 }

@@ -115,8 +115,9 @@ namespace DailyReport.Services.Samson
             };
 
         /// <summary>
-        /// Приводит код к виду контракта: заглавные буквы и цифры, без точки и пробелов.
+        /// Приводит код к виду для классификации: заглавные буквы и цифры, без точки и пробелов.
         /// <c>j18.9</c> → <c>J189</c>. Пустая строка — кода нет.
+        /// Для записи кода пациента используйте <see cref="NormalizeForStorage"/>.
         /// </summary>
         public static string Normalize(string? mkb)
         {
@@ -131,6 +132,34 @@ namespace DailyReport.Services.Samson
             foreach (var symbol in mkb)
             {
                 if (symbol == '.' || symbol == '-' || char.IsWhiteSpace(symbol))
+                {
+                    continue;
+                }
+
+                buffer[length++] = char.ToUpperInvariant(symbol);
+            }
+
+            return new string(buffer, 0, length);
+        }
+
+        /// <summary>
+        /// Нормализация кода для записи в <c>Patients.MkbCode</c>: заглавные буквы,
+        /// без пробелов, но с сохранением точки. <c>j18.9</c> → <c>J18.9</c>,
+        /// пустая строка — кода нет. Исходный код с точкой не сворачивается в <c>J189</c>.
+        /// </summary>
+        public static string NormalizeForStorage(string? mkb)
+        {
+            if (string.IsNullOrWhiteSpace(mkb))
+            {
+                return string.Empty;
+            }
+
+            var buffer = new char[mkb.Length];
+            var length = 0;
+
+            foreach (var symbol in mkb)
+            {
+                if (char.IsWhiteSpace(symbol))
                 {
                     continue;
                 }

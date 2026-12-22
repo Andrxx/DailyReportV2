@@ -1,0 +1,33 @@
+@page "/admin/auth-settings"
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Настройки авторизации</PageTitle>
+
+<AdminGuard>
+<div class="max-w-3xl px-4 py-6">
+    <p class="mb-2 text-sm"><a href="/admin" class="fluent-link">&larr; Администрирование</a></p>
+    <h1 class="page-title">Настройки авторизации</h1>
+
+    <div class="mt-4 rounded-card border border-stroke bg-neutral-layer-2 p-4 shadow-card">
+        <label class="flex items-start gap-3 text-sm text-foreground-1">
+            <input type="checkbox" @bind="RequireLoginForProtectedPages" />
+            <span>
+                Требовать авторизацию для раздела «Пациенты» и «Администрирование (палаты)»
+                <span class="mt-1 block text-xs text-foreground-3">
+                    Текущие сводки и пожарная сводка остаются анонимными. Раздел
+                    «Администрирование (сводка)» всегда доступен только администратору.
+                </span>
+            </span>
+        </label>
+
+        <div class="mt-4">
+            <button type="button" class="fluent-btn-accent" @onclick="Save">Сохранить</button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Message))
+        {
+            <p class="mt-3 text-sm text-foreground-2" role="status">@Message</p>
+        }
+    </div>
+</div>
+</AdminGuard>

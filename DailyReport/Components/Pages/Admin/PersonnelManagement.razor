@@ -1,8 +1,10 @@
 @page "/admin/personnel"
+@attribute [Authorize(Roles = "Admin")]
 @using DailyReport.Models.PersonelFolder
 
 <PageTitle>Справочник персонала</PageTitle>
 
+<AdminGuard>
 <div class="max-w-[90rem] px-4 py-6">
     <p class="mb-2 text-sm"><a href="/admin" class="fluent-link">&larr; Администрирование</a></p>
     <h1 class="page-title">Справочник персонала</h1>
@@ -124,3 +126,4 @@
         </div>
     }
 </div>
+</AdminGuard>

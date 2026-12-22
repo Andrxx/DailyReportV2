@@ -1,8 +1,10 @@
 @page "/admin/departments"
+@attribute [Authorize(Roles = "Admin")]
 @using DailyReport.Models
 
 <PageTitle>Управление отделениями</PageTitle>
 
+<AdminGuard>
 <div class="max-w-[108rem] px-4 py-6">
     <p class="mb-2 text-sm"><a href="/admin" class="fluent-link">&larr; Администрирование</a></p>
     <h1 class="page-title">Управление отделениями</h1>
@@ -160,3 +162,4 @@
         <p>Порядок в сводке — номер сортировки отделений в сводке, номера не должны совпадать. Тип и флаги показа управляют включением отделения в страницы, раньше это делалось списками исключений.</p>
     </div>
 </div>
+</AdminGuard>

@@ -91,9 +91,11 @@ namespace DailyReport.Services.Wards
                ?? FromKnownName(diagnos);
 
         /// <summary>
-        /// Приводит значение к коду МКБ (<c>«В20.7»</c> → <c>B207</c>) либо возвращает
-        /// <c>null</c>, если это не код: буква латиницы (или её кириллический двойник),
-        /// две-три цифры, допустимы разделители точка/запятая/дробь/дефис/пробел.
+        /// Приводит значение к коду МКБ либо возвращает <c>null</c>, если это не код:
+        /// буква латиницы (или её кириллический двойник), две-три цифры, допустимы
+        /// разделители точка/запятая/дробь/дефис/пробел. Если в исходном значении была
+        /// точка, у четырёхзначного кода она сохраняется при показе (<c>«В20.7»</c> →
+        /// <c>B20.7</c>, <c>«J069»</c> без точки остаётся <c>J069</c>).
         /// </summary>
         public static string? AsCode(string? value)
         {
@@ -103,11 +105,17 @@ namespace DailyReport.Services.Wards
             }
 
             var builder = new StringBuilder(value.Length);
+            var hasDot = false;
 
             foreach (var symbol in value)
             {
                 if (symbol is '.' or ',' or '/' or '\\' or '-' || char.IsWhiteSpace(symbol))
                 {
+                    if (symbol == '.')
+                    {
+                        hasDot = true;
+                    }
+
                     continue;
                 }
 
@@ -150,7 +158,9 @@ namespace DailyReport.Services.Wards
                 }
             }
 
-            return code;
+            return code.Length == 4 && hasDot
+                ? $"{code[..3]}.{code[3]}"
+                : code;
         }
 
         private static string? FromKnownName(string? value)

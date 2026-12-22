@@ -8,6 +8,14 @@
 
 <PageTitle>Пациенты (Самсон)</PageTitle>
 
+@if (AccessDenied)
+{
+    <AccessDeniedMessage Title="@(LoginRequired ? "Требуется вход" : "Доступ запрещён")"
+                         Message="@AccessDeniedMessage"
+                         ShowLoginLink="@LoginRequired" />
+}
+else
+{
 @* Незаполненная диета: уход со страницы — только через НЕ блокирующее подтверждение
    («уйти без заполнения» / «остаться»). Внешний уход/перезагрузка — штатное
    предупреждение браузера. *@
@@ -737,4 +745,5 @@
             </div>
         </div>
     </div>
+}
 }

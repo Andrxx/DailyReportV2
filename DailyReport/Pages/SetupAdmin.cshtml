@@ -1,0 +1,59 @@
+@page "/setup-admin"
+@model SetupAdminModel
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Первичная настройка — Сводка отделений</title>
+    <link rel="stylesheet" href="/css/tailwind.css?v=10" />
+    <link rel="stylesheet" href="/css/site.css?v=72" />
+</head>
+<body class="auth-page">
+    <main class="auth-card">
+        <h1 class="page-title">Первичная настройка администратора</h1>
+        <p class="auth-lead">
+            Учётная запись <strong>admin</strong> создана без пароля. Задайте пароль латиницей —
+            после этого форма первичной настройки станет недоступна.
+        </p>
+
+        @if (!string.IsNullOrEmpty(Model.Error))
+        {
+            <div class="auth-error" role="alert">@Model.Error</div>
+        }
+
+        <form method="post" class="auth-form">
+            @Html.AntiForgeryToken()
+
+            <div class="auth-field">
+                <label class="auth-label" for="setupPassword">Пароль</label>
+                <div class="password-field">
+                    <input id="setupPassword" type="password" name="Password" class="fluent-input"
+                           autocomplete="new-password" autofocus />
+                    <button type="button" class="password-toggle"
+                            data-password-toggle="setupPassword"
+                            aria-label="Показать пароль" aria-pressed="false">Показать</button>
+                </div>
+            </div>
+
+            <div class="auth-field">
+                <label class="auth-label" for="setupConfirmPassword">Повторите пароль</label>
+                <div class="password-field">
+                    <input id="setupConfirmPassword" type="password" name="ConfirmPassword" class="fluent-input"
+                           autocomplete="new-password" />
+                    <button type="button" class="password-toggle"
+                            data-password-toggle="setupConfirmPassword"
+                            aria-label="Показать пароль" aria-pressed="false">Показать</button>
+                </div>
+            </div>
+
+            <button type="submit" class="fluent-btn-accent auth-submit">Задать пароль</button>
+        </form>
+    </main>
+    <script src="/js/passwordToggle.js?v=1"></script>
+</body>
+</html>

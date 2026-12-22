@@ -4,6 +4,14 @@
 
 <PageTitle>@(Department is null ? "Пожарная сводка" : "Пожарная сводка — " + Department.Name)</PageTitle>
 
+@if (AccessDenied)
+{
+    <AccessDeniedMessage Title="@(LoginRequired ? "Требуется вход" : "Доступ запрещён")"
+                         Message="@AccessDeniedMessage"
+                         ShowLoginLink="@LoginRequired" />
+}
+else
+{
 <div class="report-layout">
     <p class="mb-2 text-sm report-no-print">
         <a href="/fireindex" class="fluent-link">&larr; К пожарной сводке</a>
@@ -188,3 +196,4 @@
         }
     </div>
 </div>
+}

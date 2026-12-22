@@ -708,7 +708,7 @@ namespace DailyReport.Services.Samson.Mart
         /// <summary>
         /// Основной диагноз: первый непустой код из <c>diag_final</c> → <c>diag_main</c> →
         /// <c>main_diagnosis</c> → <c>diag_preliminary</c>, приведённый к виду МКБ
-        /// (<c>J18.9</c> → <c>J189</c>). Пусто — кода нет.
+        /// (<c>j18.9</c> → <c>J18.9</c>, точка сохраняется). Пусто — кода нет.
         /// </summary>
         private static string? MainDiagnosisCode(MartRecord record)
         {
@@ -722,7 +722,7 @@ namespace DailyReport.Services.Samson.Mart
 
             foreach (var candidate in candidates)
             {
-                var code = SamsonMkbClassifier.Normalize(candidate);
+                var code = SamsonMkbClassifier.NormalizeForStorage(candidate);
                 if (code.Length > 0)
                 {
                     return code;

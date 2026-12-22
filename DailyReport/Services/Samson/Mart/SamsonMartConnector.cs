@@ -392,13 +392,13 @@ namespace DailyReport.Services.Samson.Mart
 
         /// <summary>
         /// Основной диагноз: <c>diag_final</c>, затем <c>diag_preliminary</c>, приведённый
-        /// к нашему виду (<c>J18.9</c> → <c>J189</c>): у нас код хранится без точки.
+        /// к виду для записи (<c>j18.9</c> → <c>J18.9</c>): точка сохраняется.
         /// </summary>
         private static string? ReadMkbCode(NpgsqlDataReader reader, Ordinals ordinals)
         {
             foreach (var ordinal in new[] { ordinals.DiagFinal, ordinals.DiagPreliminary })
             {
-                var code = SamsonMkbClassifier.Normalize(ReadText(reader, ordinal));
+                var code = SamsonMkbClassifier.NormalizeForStorage(ReadText(reader, ordinal));
                 if (code.Length > 0)
                 {
                     return code;

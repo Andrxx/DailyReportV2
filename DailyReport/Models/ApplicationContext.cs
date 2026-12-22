@@ -2,6 +2,7 @@
 using DailyReport.Models.WardsModels;
 using DailyReport.Models.Reports;
 using DailyReport.Models.PersonelFolder;
+using DailyReport.Models.Security;
 
 namespace DailyReport.Models
 {
@@ -26,6 +27,8 @@ namespace DailyReport.Models
         public DbSet<Ward> Wards { get; set; } = null!;
         public DbSet<Patient> Patients  { get; set; } = null!;
         public DbSet<DocumentSnapshot> Documents { get; set; } = null!;
+        public DbSet<UserAccount> UserAccounts { get; set; } = null!;
+        public DbSet<SecuritySettings> SecuritySettings { get; set; } = null!;
         //public DbSet<LineEntity> Lines { get; set; } = null!;
         //public DbSet<LineType> LineTypes { get; set; } = null!;
         //public DbSet<ReportLine> ReportLines { get; set; } = null!;
@@ -70,6 +73,25 @@ namespace DailyReport.Models
                 entity.ToTable("Documents");
                 // Один документ каждого типа на отделение в отчётные сутки.
                 entity.HasIndex(e => new { e.DocumentType, e.Department, e.ReportDate }).IsUnique();
+            });
+
+            modelBuilder.Entity<UserAccount>(entity =>
+            {
+                entity.ToTable("UserAccounts");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Login).HasMaxLength(64).IsRequired();
+                entity.Property(e => e.DisplayName).HasMaxLength(200).IsRequired();
+                entity.Property(e => e.PasswordHash).HasMaxLength(512).IsRequired();
+                entity.Property(e => e.Role).HasConversion<int>();
+                entity.HasIndex(e => e.Login).IsUnique();
+                entity.HasIndex(e => e.DepartmentId);
+            });
+
+            modelBuilder.Entity<SecuritySettings>(entity =>
+            {
+                entity.ToTable("SecuritySettings");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedNever();
             });
         }
 

@@ -151,6 +151,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     [Inject] private PortionEditSession EditSession { get; set; } = default!;
 
+    [Inject] private CurrentUserService CurrentUser { get; set; } = default!;
+
     [Inject] private NavigationManager Navigation { get; set; } = default!;
 
     /// <summary>
@@ -161,6 +163,12 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     [Inject] private SamsonPatientErrorStore PatientErrors { get; set; } = default!;
 
     [Parameter] public int DepartmentId { get; set; }
+
+    public bool AccessDenied { get; private set; }
+
+    public bool LoginRequired { get; private set; }
+
+    public string AccessDeniedMessage { get; private set; } = "У вас нет доступа к этой странице.";
 
     public Department? Department { get; set; }
 
@@ -389,8 +397,34 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     public int ClosedWards => Cards.Count(card => !card.Ward.CanPut);
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
+        await base.OnParametersSetAsync();
+
+        var access = await CurrentUser.CheckDepartmentPageAsync(DepartmentId, requiresAuthWhenFlagOn: true);
+        if (access != PageAccessResult.Allowed)
+        {
+            AccessDenied = true;
+            LoginRequired = access == PageAccessResult.LoginRequired;
+            AccessDeniedMessage = LoginRequired
+                ? "Для доступа к разделу «Пациенты» войдите в систему."
+                : "Нет доступа к пациентам этого отделения.";
+            Department = null;
+            Cards = new();
+            VirtualCards = new();
+            DepartmentPatients = new();
+            VisitRows = Array.Empty<VisitSheetRow>();
+            PatientListRows = Array.Empty<PatientListWard>();
+            PatientInfoRows = Array.Empty<PatientInfoWard>();
+            StateSheetRows = Array.Empty<StateSheetWard>();
+            PortionData = new PortionSheetData();
+            PortionCaregiverIssues = Array.Empty<PortionIssueCaregiver>();
+            YesterdayPortionSnapshot = null;
+            return;
+        }
+
+        AccessDenied = false;
+        LoginRequired = false;
         Department = DepartmentServices.GetById(DepartmentId, Context);
         Error = null;
         PatientInfoFormedAt = Calendar.LocalNow;
@@ -398,11 +432,6 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
         LoadCards();
         RefreshPortionDutyNurse();
         RefreshPortionStamp();
-    }
-
-    protected override async Task OnParametersSetAsync()
-    {
-        await base.OnParametersSetAsync();
         await LoadYesterdayPortionSnapshotAsync();
     }
 

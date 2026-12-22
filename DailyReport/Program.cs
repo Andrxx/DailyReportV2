@@ -1,7 +1,9 @@
 using DailyReport.Components;
 using DailyReport.Models;
 using DailyReport.Models.Reports;
+using DailyReport.Models.Security;
 using DailyReport.Models.WardsModels;
+using DailyReport.Services.Database;
 using DailyReport.Services.Documents;
 using DailyReport.Services.Kpp;
 using DailyReport.Services.PatientStatuses;
@@ -14,6 +16,9 @@ using DailyReport.Services.Samson.Refresh;
 using DailyReport.Services.Security;
 using DailyReport.Services.Transportability;
 using DailyReport.Services.Wards;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +26,22 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddRazorPages();
+
+builder.Services.AddAuthentication(AuthCookieHelper.Scheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "DailyReport.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.LoginPath = "/login";
+        options.AccessDeniedPath = "/access-denied";
+        options.ExpireTimeSpan = AuthCookieHelper.SessionLifetime;
+        options.SlidingExpiration = false;
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddDbContext<ApplicationContext>((services, options) => options
     .UseSqlite(builder.Configuration.GetConnectionString("localDb"))
@@ -68,10 +89,15 @@ builder.Services.AddSingleton(sp => new TransportabilityCatalog(
 // раздел «Документация»: печатные формы отделений (первый документ — порционник)
 builder.Services.AddScoped<MenuDocumentService>();
 
-// пароли и права доступа: секция "Security" конфигурации, переопределяется переменными окружения
+// пароли и права доступа: секция "Security" конфигурации, переопределяется переменными окружения.
+// Учётные записи и роли — локальная авторизация; PasswordAccessControl пока обслуживает
+// пароль редактирования порционника (PastReports заменён ролью Admin/Operator).
 builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection("Security"));
 builder.Services.AddScoped<IAccessControl, PasswordAccessControl>();
 builder.Services.AddScoped<PortionEditSession>();
+builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
+builder.Services.AddScoped<UserAccountService>();
+builder.Services.AddScoped<CurrentUserService>();
 
 // отчётные сутки: секция "Reporting" конфигурации, переопределяется переменными окружения
 builder.Services.Configure<ReportingOptions>(builder.Configuration.GetSection("Reporting"));
@@ -134,6 +160,14 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// Миграции при старте: применяем только неприменённые, перед этим делаем backup SQLite.
+// При ошибке миграции приложение не стартует (fail-fast).
+using (var migrationScope = app.Services.CreateScope())
+{
+    var migrationContext = migrationScope.ServiceProvider.GetRequiredService<ApplicationContext>();
+    DatabaseMigrationBootstrapper.ApplyPendingMigrations(migrationContext, app.Logger);
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -176,10 +210,20 @@ app.UseStaticFiles(new StaticFileOptions
         }
     }
 });
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
+
+app.MapRazorPages();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+app.MapGet("/logout", async (HttpContext httpContext) =>
+{
+    await httpContext.SignOutAsync(AuthCookieHelper.Scheme);
+    return Results.Redirect("/");
+}).WithName("Logout");
 
 // Установка PWA КПП: /kpp/ отдаёт StaticFiles/index.html (через UseDefaultFiles),
 // /kpp без слеша — редирект на /kpp/ (см. middleware ниже).

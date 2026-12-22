@@ -42,9 +42,24 @@
         </div>
     </div>
 
-    <div class="flex items-center gap-1 rounded-control bg-fill-subtle p-1 text-sm" role="group" aria-label="Тема оформления">
-        <button type="button" @onclick="() => SetTheme(false)" class="@ToggleClass(false)">Светлая</button>
-        <button type="button" @onclick="() => SetTheme(true)" class="@ToggleClass(true)">Тёмная</button>
+    <div class="auth-area">
+        <div class="flex items-center gap-1 rounded-control bg-fill-subtle p-1 text-sm" role="group" aria-label="Тема оформления">
+            <button type="button" @onclick="() => SetTheme(false)" class="@ToggleClass(false)">Светлая</button>
+            <button type="button" @onclick="() => SetTheme(true)" class="@ToggleClass(true)">Тёмная</button>
+        </div>
+        <AuthorizeView>
+            <Authorized>
+                <details class="auth-menu">
+                    <summary class="auth-menu-summary" title="Меню пользователя">@context.User.Identity?.Name</summary>
+                    <div class="auth-dropdown">
+                        <a href="/logout" class="auth-menu-link">Выйти</a>
+                    </div>
+                </details>
+            </Authorized>
+            <NotAuthorized>
+                <a href="/login" class="auth-login-link">Вход</a>
+            </NotAuthorized>
+        </AuthorizeView>
     </div>
 </nav>
 

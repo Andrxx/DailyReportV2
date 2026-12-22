@@ -79,7 +79,7 @@ namespace DailyReport.Services.Samson.Mart
         /// <summary>Числового id палаты витрина не отдаёт — всегда <c>null</c>.</summary>
         public int? WardId { get; init; }
 
-        /// <summary>Код МКБ-10 основного диагноза без точки (<c>J189</c>).</summary>
+        /// <summary>Код МКБ-10 основного диагноза в виде <c>J18.9</c> (точка сохраняется, новые записи).</summary>
         public string? MkbCode { get; init; }
 
         /// <summary>Текст основного диагноза.</summary>

@@ -4,6 +4,14 @@
 
 <PageTitle>Палаты отделения</PageTitle>
 
+@if (AccessDenied)
+{
+    <AccessDeniedMessage Title="@(LoginRequired ? "Требуется вход" : "Доступ запрещён")"
+                         Message="@AccessDeniedMessage"
+                         ShowLoginLink="@LoginRequired" />
+}
+else
+{
 <div class="max-w-[90rem] px-4 py-6">
     <p class="mb-2 text-sm"><a href="/wards" class="fluent-link">&larr; Администрирование (палаты)</a></p>
 
@@ -89,3 +97,4 @@
         }
     }
 </div>
+}
