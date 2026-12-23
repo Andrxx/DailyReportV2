@@ -5,7 +5,8 @@ namespace DailyReport.Models.Security
     {
         Admin = 0,
         Employee = 1,
-        Operator = 2
+        Operator = 2,
+        Guard = 3
     }
 
     /// <summary>Учётная запись приложения. Сотрудники создаются только через админку.</summary>
@@ -54,6 +55,7 @@ namespace DailyReport.Models.Security
             UserRole.Admin => "Администратор",
             UserRole.Employee => "Сотрудник",
             UserRole.Operator => "Оператор",
+            UserRole.Guard => "Охрана",
             _ => role.ToString()
         };
     }

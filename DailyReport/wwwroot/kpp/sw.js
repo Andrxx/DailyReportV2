@@ -1,12 +1,12 @@
 // Service Worker PWA КПП: кеширует оболочку приложения, чтобы после установки
 // список открывался даже без центрального сервера. Данные снимка хранит
 // приложение в IndexedDB; API-запросы Service Worker не кеширует.
-const CACHE_NAME = 'kpp-shell-v8';
+const CACHE_NAME = 'kpp-shell-v11';
 const APP_SHELL = [
     '/kpp/',
     '/kpp/index.html',
-    '/kpp/app.css?v=8',
-    '/kpp/app.js?v=8',
+    '/kpp/app.css?v=11',
+    '/kpp/app.js?v=9',
     '/kpp/manifest.webmanifest',
     '/kpp/icons/icon-192.png',
     '/kpp/icons/icon-512.png'

@@ -170,6 +170,8 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
     public string AccessDeniedMessage { get; private set; } = "У вас нет доступа к этой странице.";
 
+    public bool CanDeletePatients { get; private set; }
+
     public Department? Department { get; set; }
 
     public List<SamsonWardCard> Cards { get; set; } = new();
@@ -409,6 +411,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
             AccessDeniedMessage = LoginRequired
                 ? "Для доступа к разделу «Пациенты» войдите в систему."
                 : "Нет доступа к пациентам этого отделения.";
+            CanDeletePatients = false;
             Department = null;
             Cards = new();
             VirtualCards = new();
@@ -425,6 +428,7 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
 
         AccessDenied = false;
         LoginRequired = false;
+        CanDeletePatients = await CurrentUser.CanDeletePatientAsync(DepartmentId);
         Department = DepartmentServices.GetById(DepartmentId, Context);
         Error = null;
         PatientInfoFormedAt = Calendar.LocalNow;
@@ -628,6 +632,68 @@ public partial class SamsonPlacesBoard : IAsyncDisposable
     public void SetVisit((int PatientId, PatientVisit Visit) change)
     {
         Error = PatientService.SetAccess(change.PatientId, null, change.Visit, out var error) ? null : error;
+        LoadCards();
+    }
+
+    /// <summary>
+    /// Удаление локальной записи пациента из нашей БД. Доступно администратору,
+    /// сотруднику и оператору в пределах доступного отделения. Перед удалением —
+    /// явное подтверждение через alert/confirm; журнал действий будет отдельным этапом.
+    /// </summary>
+    public async Task DeletePatientAsync(int patientId)
+    {
+        Error = null;
+
+        if (!await CurrentUser.CanDeletePatientAsync(DepartmentId))
+        {
+            Error = "Недостаточно прав для удаления пациента.";
+            return;
+        }
+
+        var patient = DepartmentPatients.FirstOrDefault(p => p.Id == patientId);
+        if (patient is null)
+        {
+            Error = "Пациент не найден.";
+            return;
+        }
+
+        var name = string.IsNullOrWhiteSpace(patient.Name) ? $"#{patient.Id}" : patient.Name.Trim();
+        var samsonId = patient.SamsonId?.ToString() ?? "не указан";
+        var message =
+            $"Удалить локальную запись пациента «{name}»?\n" +
+            $"SamsonId: {samsonId}\n\n" +
+            "Будут удалены локальные данные пациента: диета, финансирование, разрешения, " +
+            "статусы и отметки. Если пациент ещё есть в витрине МИАС, при следующем " +
+            "обновлении он появится снова уже новой записью.";
+
+        bool confirmed;
+        try
+        {
+            confirmed = await Js.InvokeAsync<bool>("confirm", message);
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
+
+        if (!confirmed)
+        {
+            return;
+        }
+
+        // Повторная проверка после подтверждения: роль/доступ могли измениться.
+        if (!await CurrentUser.CanDeletePatientAsync(DepartmentId))
+        {
+            Error = "Недостаточно прав для удаления пациента.";
+            return;
+        }
+
+        if (!PatientService.Delete(patientId, out var error))
+        {
+            Error = string.IsNullOrWhiteSpace(error) ? "Не удалось удалить пациента." : error;
+            return;
+        }
+
         LoadCards();
     }
 

@@ -62,9 +62,12 @@ namespace DailyReport.Pages
                 return LocalRedirect(ReturnUrl);
             }
 
-            return account.Role == UserRole.Admin
-                ? Redirect("/admin")
-                : Redirect("/");
+            return account.Role switch
+            {
+                UserRole.Admin => Redirect("/admin"),
+                UserRole.Guard => Redirect("/kpp/"),
+                _ => Redirect("/")
+            };
         }
 
         private IActionResult RedirectToLocal(string? returnUrl)

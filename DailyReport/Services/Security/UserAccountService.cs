@@ -192,8 +192,8 @@ namespace DailyReport.Services.Security
                 Login = normalizedLogin,
                 DisplayName = normalizedName,
                 Role = role,
-                DepartmentId = role == UserRole.Admin || allDepartments ? null : departmentId,
-                AllDepartments = role == UserRole.Admin || allDepartments,
+                DepartmentId = role is UserRole.Admin or UserRole.Guard || allDepartments ? null : departmentId,
+                AllDepartments = role == UserRole.Admin || (role != UserRole.Guard && allDepartments),
                 CreatedAt = DateTime.UtcNow
             };
             user.PasswordHash = _hasher.HashPassword(user, password);
@@ -238,8 +238,8 @@ namespace DailyReport.Services.Security
             user.Login = normalizedLogin;
             user.DisplayName = normalizedName;
             user.Role = role;
-            user.DepartmentId = role == UserRole.Admin || allDepartments ? null : departmentId;
-            user.AllDepartments = role == UserRole.Admin || allDepartments;
+            user.DepartmentId = role is UserRole.Admin or UserRole.Guard || allDepartments ? null : departmentId;
+            user.AllDepartments = role == UserRole.Admin || (role != UserRole.Guard && allDepartments);
             user.UpdatedAt = DateTime.UtcNow;
             _context.SaveChanges();
             return true;
@@ -302,7 +302,8 @@ namespace DailyReport.Services.Security
                 return false;
             }
 
-            if (role != UserRole.Admin && !allDepartments)
+            var requiresDepartment = role is UserRole.Employee or UserRole.Operator;
+            if (requiresDepartment && !allDepartments)
             {
                 if (departmentId is null || !_context.Departments.Any(d => d.Id == departmentId.Value))
                 {

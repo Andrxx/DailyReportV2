@@ -314,6 +314,17 @@ body.connection-offline .content {
     outline-offset: -1px;
 }
 
+/* У <input type="search"> Chromium рисует свой крестик очистки: скрываем его,
+   чтобы не было двух крестиков — очистку делает только наша кнопка .search-clear. */
+.search-box input::-webkit-search-cancel-button,
+.search-box input::-webkit-search-decoration,
+.search-box input::-webkit-search-results-button,
+.search-box input::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+}
+
 .search-clear {
     position: absolute;
     top: 50%;
@@ -953,6 +964,150 @@ body.connection-offline .content {
 
 .print-caregivers-title {
     font-weight: 700;
+}
+
+/* Авторизация модуля КПП: экран входа и текущий пользователь в шапке. */
+body.auth-locked .app-header,
+body.auth-locked .sticky-top,
+body.auth-locked .content,
+body.auth-locked .connection-banner {
+    display: none !important;
+}
+
+.auth-screen {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+}
+
+.auth-screen[hidden] {
+    display: none;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 420px;
+    padding: 24px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+}
+
+.auth-card h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    line-height: 1.25;
+}
+
+.auth-lead {
+    margin: 0 0 18px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 14px;
+    font-size: 14px;
+}
+
+.auth-field label {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.auth-field input {
+    width: 100%;
+    min-height: 38px;
+    padding: 7px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    background: var(--surface-alt);
+    color: var(--text);
+}
+
+.auth-field input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.password-wrap {
+    position: relative;
+}
+
+.password-wrap input {
+    padding-right: 86px;
+}
+
+.auth-password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    padding: 4px 7px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.auth-password-toggle:hover {
+    background: var(--accent-soft);
+}
+
+.auth-error {
+    margin-bottom: 12px;
+    padding: 9px 11px;
+    border: 1px solid var(--danger-border);
+    border-radius: 5px;
+    background: var(--danger-bg);
+    color: var(--danger-text);
+    font-size: 13px;
+}
+
+.auth-error[hidden],
+.auth-note[hidden] {
+    display: none;
+}
+
+.auth-submit {
+    width: 100%;
+    min-height: 38px;
+}
+
+.auth-note {
+    margin: 12px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.header-user {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.header-user[hidden] {
+    display: none;
+}
+
+.current-user {
+    max-width: 240px;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 @media print {

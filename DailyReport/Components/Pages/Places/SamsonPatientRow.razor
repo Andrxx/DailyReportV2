@@ -100,6 +100,15 @@
             </label>
         </div>
     </td>
+    <td data-label="Действия" class="samson-col-actions">
+        @if (CanDelete)
+        {
+            <button type="button" class="fluent-icon-btn fluent-icon-btn-danger samson-delete-btn"
+                    title="Удалить локальную запись пациента"
+                    aria-label="Удалить локальную запись пациента"
+                    @onclick="DeleteAsync">&#128465;</button>
+        }
+    </td>
 </tr>
 
 @code {
@@ -120,6 +129,10 @@
     [Parameter] public EventCallback<(int PatientId, bool Value)> OnLeaveChanged { get; set; }
 
     [Parameter] public EventCallback<(int PatientId, PatientVisit Visit)> OnVisitChanged { get; set; }
+
+    [Parameter] public bool CanDelete { get; set; }
+
+    [Parameter] public EventCallback<int> OnDelete { get; set; }
 
     private static readonly (FundingType Value, string Label)[] FundingOptions =
     {
@@ -196,4 +209,6 @@
 
     private Task OnVisitChangedAsync(ChangeEventArgs args)
         => OnVisitChanged.InvokeAsync((Patient.Id, PatientVisitCatalog.Parse(args.Value?.ToString())));
+
+    private Task DeleteAsync() => OnDelete.InvokeAsync(Patient.Id);
 }

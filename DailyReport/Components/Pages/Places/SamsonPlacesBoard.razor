@@ -172,6 +172,7 @@ else
                                                 <th class="samson-col-funding">Финансирование</th>
                                                 <th class="samson-col-status">Статус</th>
                                                 <th class="samson-col-access">Разрешения</th>
+                                                <th class="samson-col-actions" aria-label="Действия"></th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -183,7 +184,7 @@ else
                                                 {
                                                     <tr class="samson-free-row">
                                                         <td class="samson-num" data-label="№">@(i + 1)</td>
-                                                        <td colspan="9" class="samson-free" data-label="Место">свободно</td>
+                                                        <td colspan="10" class="samson-free" data-label="Место">свободно</td>
                                                     </tr>
                                                 }
                                                 else
@@ -194,7 +195,9 @@ else
                                                                       OnFundingChanged="SetFundingType"
                                                                       OnStatusesChanged="SetStatuses"
                                                                       OnLeaveChanged="SetLeave"
-                                                                      OnVisitChanged="SetVisit" />
+                                                                      OnVisitChanged="SetVisit"
+                                                                      CanDelete="CanDeletePatients"
+                                                                      OnDelete="DeletePatientAsync" />
                                                 }
                                             }
                                         </tbody>

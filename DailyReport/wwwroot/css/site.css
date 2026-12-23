@@ -1891,6 +1891,17 @@ html.dark {
     width: 19rem;
 }
 
+.samson-col-actions {
+    width: 3.75rem;
+    padding-left: 0.25rem !important;
+    padding-right: 0.25rem !important;
+    text-align: center;
+}
+
+.samson-delete-btn {
+    padding: 0.2rem 0.45rem;
+}
+
 .samson-diet-cell .samson-diet,
 .samson-funding-cell .samson-funding {
     font-size: 0.8125rem;

@@ -18,6 +18,7 @@ using DailyReport.Services.Transportability;
 using DailyReport.Services.Wards;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
@@ -39,8 +40,37 @@ builder.Services.AddAuthentication(AuthCookieHelper.Scheme)
         options.AccessDeniedPath = "/access-denied";
         options.ExpireTimeSpan = AuthCookieHelper.SessionLifetime;
         options.SlidingExpiration = false;
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnRedirectToLogin = context =>
+            {
+                if (context.Request.Path.StartsWithSegments("/api/kpp"))
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return Task.CompletedTask;
+                }
+
+                context.Response.Redirect(context.RedirectUri);
+                return Task.CompletedTask;
+            },
+            OnRedirectToAccessDenied = context =>
+            {
+                if (context.Request.Path.StartsWithSegments("/api/kpp"))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return Task.CompletedTask;
+                }
+
+                context.Response.Redirect(context.RedirectUri);
+                return Task.CompletedTask;
+            }
+        };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(KppAuthPolicy.Name, policy => policy
+        .RequireRole(nameof(UserRole.Admin), nameof(UserRole.Guard)));
+});
 builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddDbContext<ApplicationContext>((services, options) => options
@@ -249,6 +279,50 @@ reports.MapPost("/", (DepReportService svc, DepReport report) =>
 // подписчики добавляются поверх этого же контракта.
 var kpp = app.MapGroup("/api/kpp");
 
+// Вход и выход пользователя охраны/администратора для модуля КПП. Пароль проверяется
+// на основном сервере, cookie долгоживущая; модуль дополнительно хранит локальный
+// верификатор для входа без связи (см. wwwroot/kpp/app.js).
+kpp.MapPost("/auth/login", async (
+    KppLoginRequest request,
+    HttpContext httpContext,
+    UserAccountService accounts) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Login) || string.IsNullOrEmpty(request.Password))
+    {
+        return Results.Json(new { error = "Введите логин и пароль." }, statusCode: StatusCodes.Status400BadRequest);
+    }
+
+    var account = accounts.Authenticate(request.Login, request.Password);
+    if (account is null)
+    {
+        return Results.Json(new { error = "Неверный логин или пароль." }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    if (account.Role is not (UserRole.Admin or UserRole.Guard))
+    {
+        return Results.Json(new { error = "Нет доступа к модулю КПП." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    await AuthCookieHelper.SignInAsync(httpContext, account);
+
+    return Results.Ok(new
+    {
+        user = new
+        {
+            id = account.Id,
+            login = account.Login,
+            displayName = account.DisplayName,
+            role = account.Role.ToString()
+        }
+    });
+}).WithName("KppLogin");
+
+kpp.MapPost("/auth/logout", async (HttpContext httpContext) =>
+{
+    await httpContext.SignOutAsync(AuthCookieHelper.Scheme);
+    return Results.Ok(new { ok = true });
+}).WithName("KppLogout");
+
 kpp.MapGet("/visit-sheet", async (
     KppVisitSheetService svc,
     HttpContext httpContext,
@@ -257,13 +331,14 @@ kpp.MapGet("/visit-sheet", async (
     httpContext.Response.Headers.CacheControl = "no-store";
     var snapshot = await svc.BuildAsync(cancellationToken);
     return Results.Ok(snapshot);
-}).WithName("GetKppVisitSheet");
+}).RequireAuthorization(KppAuthPolicy.Name).WithName("GetKppVisitSheet");
 
 kpp.MapGet("/visit-sheet/stream", (
     HttpContext httpContext,
     KppSnapshotHub hub,
     CancellationToken cancellationToken) =>
     KppSseEndpoint.StreamAsync(httpContext, hub, cancellationToken))
+    .RequireAuthorization(KppAuthPolicy.Name)
     .WithName("StreamKppVisitSheet");
 
 app.Run();

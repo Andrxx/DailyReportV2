@@ -5,9 +5,21 @@
     const STREAM_URL = '/api/kpp/visit-sheet/stream';
     const VIEW_STORAGE_KEY = 'kpp.view';
     const SORT_STORAGE_KEY = 'kpp.alphaSort';
+    const LOGIN_URL = '/api/kpp/auth/login';
+    const LOGOUT_URL = '/api/kpp/auth/logout';
     const DB_NAME = 'kpp-visit-sheet';
+    const AUTH_DB_VERSION = 2;
     const STORE_NAME = 'snapshots';
+    const VERIFIER_STORE_NAME = 'authVerifiers';
+    const SESSION_STORE_NAME = 'authSession';
     const SNAPSHOT_KEY = 'current';
+    const SESSION_KEY = 'current';
+    const LAST_LOGIN_KEY = 'kpp.auth.lastLogin';
+    const PENDING_LOGOUT_KEY = 'kpp.auth.pendingLogout';
+    const PBKDF2_ITERATIONS = 600000;
+    const PBKDF2_HASH = 'SHA-256';
+    const VERIFIER_VERSION = 1;
+    const SESSION_VERSION = 1;
 
     const TIME_FORMATTER = new Intl.DateTimeFormat('ru-RU', {
         timeZone: 'Europe/Moscow',
@@ -38,7 +50,18 @@
         viewDepartments: document.getElementById('view-departments'),
         viewAlpha: document.getElementById('view-alpha'),
         deptNav: document.getElementById('dept-nav'),
-        content: document.getElementById('content')
+        content: document.getElementById('content'),
+        authScreen: document.getElementById('auth-screen'),
+        authForm: document.getElementById('auth-form'),
+        authLogin: document.getElementById('auth-login'),
+        authPassword: document.getElementById('auth-password'),
+        authPasswordToggle: document.getElementById('auth-password-toggle'),
+        authError: document.getElementById('auth-error'),
+        authSubmit: document.getElementById('auth-submit'),
+        authOfflineNote: document.getElementById('auth-offline-note'),
+        headerUser: document.getElementById('header-user'),
+        currentUser: document.getElementById('current-user'),
+        logoutBtn: document.getElementById('logout-btn')
     };
 
     const state = {
@@ -50,7 +73,10 @@
         online: false,
         loading: false,
         hasRendered: false,
-        printKey: null
+        printKey: null,
+        user: null,
+        authBusy: false,
+        authOffline: false
     };
 
     let deferredInstallPrompt = null;
@@ -175,11 +201,17 @@
 
         if (!dbPromise) {
             dbPromise = new Promise((resolve, reject) => {
-                const request = window.indexedDB.open(DB_NAME, 1);
+                const request = window.indexedDB.open(DB_NAME, AUTH_DB_VERSION);
                 request.onupgradeneeded = () => {
                     const db = request.result;
                     if (!db.objectStoreNames.contains(STORE_NAME)) {
                         db.createObjectStore(STORE_NAME);
+                    }
+                    if (!db.objectStoreNames.contains(VERIFIER_STORE_NAME)) {
+                        db.createObjectStore(VERIFIER_STORE_NAME);
+                    }
+                    if (!db.objectStoreNames.contains(SESSION_STORE_NAME)) {
+                        db.createObjectStore(SESSION_STORE_NAME);
                     }
                 };
                 request.onsuccess = () => resolve(request.result);
@@ -188,6 +220,464 @@
         }
 
         return dbPromise;
+    }
+
+    function dbGet(storeName, key) {
+        return openDb().then((db) => new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readonly');
+            const request = tx.objectStore(storeName).get(key);
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error);
+        }));
+    }
+
+    function dbPut(storeName, key, value) {
+        return openDb().then((db) => new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readwrite');
+            tx.objectStore(storeName).put(value, key);
+            tx.oncomplete = () => resolve(value);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        }));
+    }
+
+    function dbDelete(storeName, key) {
+        return openDb().then((db) => new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readwrite');
+            tx.objectStore(storeName).delete(key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        }));
+    }
+
+    function normalizeLogin(value) {
+        return String(value == null ? '' : value).trim().toLowerCase();
+    }
+
+    function bytesToBase64(bytes) {
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 1) {
+            binary += String.fromCharCode(bytes[i]);
+        }
+        return window.btoa(binary);
+    }
+
+    function base64ToBytes(value) {
+        const binary = window.atob(String(value || ''));
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes;
+    }
+
+    function constantTimeEqual(left, right) {
+        if (!left || !right || left.length !== right.length) {
+            return false;
+        }
+        let diff = 0;
+        for (let i = 0; i < left.length; i += 1) {
+            diff |= left[i] ^ right[i];
+        }
+        return diff === 0;
+    }
+
+    function hasPasswordCrypto() {
+        return !!(window.crypto && window.crypto.subtle && window.TextEncoder);
+    }
+
+    function derivePasswordBits(password, saltBytes, iterations) {
+        const encoder = new TextEncoder();
+        return window.crypto.subtle.importKey(
+            'raw',
+            encoder.encode(password),
+            'PBKDF2',
+            false,
+            ['deriveBits']
+        ).then((key) => window.crypto.subtle.deriveBits(
+            {
+                name: 'PBKDF2',
+                salt: saltBytes,
+                iterations: iterations,
+                hash: PBKDF2_HASH
+            },
+            key,
+            256
+        )).then((bits) => new Uint8Array(bits));
+    }
+
+    function createLocalVerifier(login, password, user) {
+        if (!hasPasswordCrypto()) {
+            return Promise.reject(new Error('WebCrypto недоступен'));
+        }
+
+        const salt = window.crypto.getRandomValues(new Uint8Array(16));
+        return derivePasswordBits(password, salt, PBKDF2_ITERATIONS).then((hash) => ({
+            version: VERIFIER_VERSION,
+            login: normalizeLogin(login),
+            userId: user.id,
+            displayName: user.displayName,
+            role: user.role,
+            salt: bytesToBase64(salt),
+            iterations: PBKDF2_ITERATIONS,
+            hashAlgorithm: PBKDF2_HASH,
+            hash: bytesToBase64(hash),
+            updatedAt: new Date().toISOString()
+        }));
+    }
+
+    function verifyLocalPassword(verifier, password) {
+        if (!verifier || !verifier.salt || !verifier.hash || !hasPasswordCrypto()) {
+            return Promise.resolve(false);
+        }
+
+        let salt;
+        let expected;
+        try {
+            salt = base64ToBytes(verifier.salt);
+            expected = base64ToBytes(verifier.hash);
+        } catch (error) {
+            return Promise.resolve(false);
+        }
+
+        const iterations = Number(verifier.iterations) || PBKDF2_ITERATIONS;
+        return derivePasswordBits(password, salt, iterations)
+            .then((actual) => constantTimeEqual(actual, expected))
+            .catch(() => false);
+    }
+
+    function loadActiveSession() {
+        return dbGet(SESSION_STORE_NAME, SESSION_KEY)
+            .then((record) => record && record.user ? record : null)
+            .catch((error) => {
+                console.warn('Не удалось прочитать локальную сессию КПП:', error);
+                return null;
+            });
+    }
+
+    function saveActiveSession(user) {
+        const record = {
+            version: SESSION_VERSION,
+            user: user,
+            loggedInAt: new Date().toISOString()
+        };
+        return dbPut(SESSION_STORE_NAME, SESSION_KEY, record);
+    }
+
+    function clearActiveSession() {
+        return dbDelete(SESSION_STORE_NAME, SESSION_KEY);
+    }
+
+    function loadLocalVerifier(login) {
+        return dbGet(VERIFIER_STORE_NAME, normalizeLogin(login));
+    }
+
+    function saveLocalVerifier(verifier) {
+        return dbPut(VERIFIER_STORE_NAME, verifier.login, verifier);
+    }
+
+    function roleLabel(role) {
+        if (role === 'Guard') {
+            return 'Охрана';
+        }
+        if (role === 'Admin') {
+            return 'Администратор';
+        }
+        return role ? String(role) : '';
+    }
+
+    function setAuthError(message) {
+        els.authError.textContent = message || '';
+        els.authError.hidden = !message;
+    }
+
+    function setAuthBusy(busy) {
+        state.authBusy = busy;
+        els.authSubmit.disabled = busy;
+        els.authSubmit.textContent = busy ? 'Проверка…' : 'Войти';
+        els.authLogin.disabled = busy;
+        els.authPassword.disabled = busy;
+        els.authPasswordToggle.disabled = busy;
+    }
+
+    function updateUserUi() {
+        const user = state.user;
+        els.headerUser.hidden = !user;
+        els.currentUser.textContent = user ? (user.displayName || user.login || '') : '';
+        els.currentUser.title = user
+            ? `${user.login || ''}${user.role ? ' · ' + roleLabel(user.role) : ''}`
+            : '';
+    }
+
+    function showAuthScreen() {
+        document.body.classList.add('auth-locked');
+        els.authScreen.hidden = false;
+        setAuthError('');
+        if (!els.authLogin.value) {
+            const lastLogin = safeStorageGet(LAST_LOGIN_KEY);
+            if (lastLogin) {
+                els.authLogin.value = lastLogin;
+            }
+        }
+        els.authOfflineNote.hidden = navigator.onLine !== false;
+        if (els.authLogin.value) {
+            els.authPassword.focus();
+        } else {
+            els.authLogin.focus();
+        }
+    }
+
+    function hideAuthScreen() {
+        els.authScreen.hidden = true;
+        document.body.classList.remove('auth-locked');
+        els.authPassword.value = '';
+        setAuthError('');
+    }
+
+    function processPendingLogout() {
+        if (safeStorageGet(PENDING_LOGOUT_KEY) !== '1' || navigator.onLine === false) {
+            return Promise.resolve();
+        }
+
+        return fetch(LOGOUT_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).then(() => {
+            safeStorageSet(PENDING_LOGOUT_KEY, '');
+        }).catch(() => {
+            // Повторим при следующем запуске/появлении сети.
+        });
+    }
+
+    async function loginOnline(login, password) {
+        let response;
+        try {
+            response = await fetch(LOGIN_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json'
+                },
+                body: JSON.stringify({ login: login, password: password })
+            });
+        } catch (error) {
+            const networkError = new Error('Сервер недоступен');
+            networkError.isNetworkError = true;
+            throw networkError;
+        }
+
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (error) {
+            data = null;
+        }
+
+        if (!response.ok) {
+            const message = data && data.error
+                ? data.error
+                : (response.status === 401 ? 'Неверный логин или пароль.' : `Ошибка сервера (${response.status}).`);
+            const authError = new Error(message);
+            authError.isAuthError = true;
+            throw authError;
+        }
+
+        if (!data || !data.user || !data.user.login) {
+            const authError = new Error('Некорректный ответ сервера.');
+            authError.isAuthError = true;
+            throw authError;
+        }
+
+        const user = data.user;
+        if (!user.displayName) {
+            user.displayName = user.login;
+        }
+        return user;
+    }
+
+    function enterApp(session) {
+        const user = session && session.user;
+        if (!user) {
+            return Promise.resolve();
+        }
+
+        state.user = user;
+        state.authOffline = !!(session && session.offline);
+        state.loading = false;
+        updateUserUi();
+        hideAuthScreen();
+
+        return loadStoredSnapshot().then((stored) => {
+            if (stored && isValidSnapshot(stored)) {
+                state.snapshot = stored;
+                state.syncedAt = stored.syncedAt || null;
+                state.hasRendered = true;
+            } else {
+                state.snapshot = null;
+                state.syncedAt = null;
+                state.hasRendered = false;
+            }
+
+            if (state.authOffline || navigator.onLine === false) {
+                setStatus('offline');
+                render({ preserveScroll: false });
+                return;
+            }
+
+            setStatus('loading');
+            render({ preserveScroll: false });
+            fetchSnapshot();
+            connectStream();
+        });
+    }
+
+    async function handleAuthSubmit(event) {
+        event.preventDefault();
+        if (state.authBusy) {
+            return;
+        }
+
+        const normalizedLogin = normalizeLogin(els.authLogin.value);
+        const password = els.authPassword.value;
+
+        setAuthError('');
+        if (!normalizedLogin || !password) {
+            setAuthError('Введите логин и пароль.');
+            return;
+        }
+
+        setAuthBusy(true);
+
+        try {
+            let onlineError = null;
+
+            if (navigator.onLine !== false) {
+                await processPendingLogout();
+                try {
+                    const user = await loginOnline(normalizedLogin, password);
+                    safeStorageSet(LAST_LOGIN_KEY, normalizedLogin);
+                    safeStorageSet(PENDING_LOGOUT_KEY, '');
+                    try {
+                        const verifier = await createLocalVerifier(normalizedLogin, password, user);
+                        await saveLocalVerifier(verifier);
+                    } catch (verifierError) {
+                        console.warn('Не удалось сохранить локальный верификатор входа КПП:', verifierError);
+                    }
+                    await saveActiveSession(user);
+                    await enterApp({ user: user, offline: false });
+                    return;
+                } catch (error) {
+                    if (error && error.isNetworkError) {
+                        onlineError = error;
+                    } else {
+                        setAuthError(error && error.message ? error.message : 'Не удалось войти.');
+                        return;
+                    }
+                }
+            }
+
+            // Офлайн-вход по ранее сохранённому локальному верификатору.
+            if (onlineError) {
+                els.authOfflineNote.hidden = false;
+            }
+
+            const verifier = await loadLocalVerifier(normalizedLogin);
+            if (!verifier) {
+                setAuthError(
+                    onlineError
+                        ? 'Сервер недоступен, а локальный вход для этого логина на этом компьютере не сохранён.'
+                        : 'Локальный вход для этого логина не сохранён. Войдите при наличии связи с сервером.'
+                );
+                return;
+            }
+
+            const passwordOk = await verifyLocalPassword(verifier, password);
+            if (!passwordOk) {
+                setAuthError('Неверный логин или пароль.');
+                return;
+            }
+
+            const user = {
+                id: verifier.userId,
+                login: verifier.login,
+                displayName: verifier.displayName || verifier.login,
+                role: verifier.role
+            };
+            await saveActiveSession(user);
+            safeStorageSet(LAST_LOGIN_KEY, normalizedLogin);
+            await enterApp({ user: user, offline: true });
+        } catch (error) {
+            console.warn('Ошибка входа в модуль КПП:', error);
+            setAuthError('Не удалось выполнить вход. Попробуйте ещё раз.');
+        } finally {
+            setAuthBusy(false);
+        }
+    }
+
+    async function handleLogout() {
+        if (!state.user || state.authBusy) {
+            return;
+        }
+
+        if (!window.confirm('Выйти из аккаунта? Для повторного входа потребуется пароль.')) {
+            return;
+        }
+
+        try {
+            await clearActiveSession();
+        } catch (error) {
+            window.alert('Не удалось завершить локальный сеанс: ' + (error && error.message ? error.message : 'ошибка хранилища'));
+            return;
+        }
+
+        if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+        }
+
+        state.user = null;
+        state.authOffline = false;
+        state.snapshot = null;
+        state.syncedAt = null;
+        state.loading = false;
+        state.hasRendered = false;
+        state.printKey = null;
+        state.search = '';
+
+        els.content.innerHTML = '';
+        els.deptNav.innerHTML = '';
+        els.deptNav.hidden = true;
+        els.searchInfo.hidden = true;
+        els.searchInfo.textContent = '';
+        els.searchInput.value = '';
+        els.searchClear.hidden = true;
+        els.printSheet.innerHTML = '';
+        setStatus('loading');
+        updateUserUi();
+        showAuthScreen();
+
+        if (navigator.onLine === false) {
+            safeStorageSet(PENDING_LOGOUT_KEY, '1');
+            return;
+        }
+
+        try {
+            const response = await fetch(LOGOUT_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            safeStorageSet(PENDING_LOGOUT_KEY, '');
+        } catch (error) {
+            safeStorageSet(PENDING_LOGOUT_KEY, '1');
+        }
     }
 
     function loadStoredSnapshot() {
@@ -277,9 +767,9 @@
             ? `Локально сохранено: ${formatDataTime(state.syncedAt)}`
             : '';
 
-        els.refreshBtn.disabled = state.loading;
+        els.refreshBtn.disabled = !state.user || state.loading;
         els.refreshBtn.textContent = state.loading ? 'Обновление…' : 'Обновить';
-        els.printBtn.disabled = !state.snapshot;
+        els.printBtn.disabled = !state.user || !state.snapshot;
     }
 
     function updateViewButtons() {
@@ -765,6 +1255,10 @@
     }
 
     function render(options) {
+        if (!state.user) {
+            return;
+        }
+
         const opts = options || {};
         const preserveScroll = opts.preserveScroll === true;
         const scrollY = window.scrollY;
@@ -798,7 +1292,7 @@
     }
 
     function applyIncomingSnapshot(data, options) {
-        if (!isValidSnapshot(data)) {
+        if (!state.user || !isValidSnapshot(data)) {
             return Promise.resolve(false);
         }
 
@@ -828,7 +1322,7 @@
     }
 
     function fetchSnapshot() {
-        if (state.loading) {
+        if (!state.user || state.loading) {
             return Promise.resolve();
         }
 
@@ -869,7 +1363,7 @@
     }
 
     function connectStream() {
-        if (!('EventSource' in window)) {
+        if (!state.user || !('EventSource' in window)) {
             return;
         }
 
@@ -936,6 +1430,19 @@
     }
 
     function setupEvents() {
+        els.authForm.addEventListener('submit', handleAuthSubmit);
+
+        els.authPasswordToggle.addEventListener('click', () => {
+            const show = els.authPassword.type === 'password';
+            els.authPassword.type = show ? 'text' : 'password';
+            els.authPasswordToggle.textContent = show ? 'Скрыть' : 'Показать';
+            els.authPasswordToggle.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+            els.authPasswordToggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+            els.authPassword.focus();
+        });
+
+        els.logoutBtn.addEventListener('click', handleLogout);
+
         els.themeLight.addEventListener('click', () => {
             if (document.documentElement.classList.contains('dark')) {
                 setTheme(false);
@@ -1033,12 +1540,16 @@
         });
 
         window.addEventListener('online', () => {
+            if (!state.user) {
+                processPendingLogout();
+                return;
+            }
             connectStream();
             fetchSnapshot();
         });
 
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
+            if (document.visibilityState === 'visible' && state.user) {
                 fetchSnapshot();
             }
         });
@@ -1070,25 +1581,29 @@
         }
     }
 
-    function init() {
+    async function init() {
         loadPreferences();
         updateThemeButtons();
         setupEvents();
         registerServiceWorker();
         requestPersistentStorage();
-        setStatus('loading');
-        render({ preserveScroll: false });
+        updateUserUi();
 
-        loadStoredSnapshot().then((stored) => {
-            if (stored && isValidSnapshot(stored)) {
-                state.snapshot = stored;
-                state.syncedAt = stored.syncedAt || null;
-                state.hasRendered = true;
-                render({ preserveScroll: false });
-            }
-            fetchSnapshot();
-            connectStream();
-        });
+        let session = null;
+        try {
+            session = await loadActiveSession();
+        } catch (error) {
+            console.warn('Не удалось проверить локальную сессию КПП:', error);
+        }
+
+        if (session && session.user) {
+            await enterApp({ user: session.user, offline: false });
+            return;
+        }
+
+        await processPendingLogout();
+        setStatus('loading');
+        showAuthScreen();
     }
 
     if (document.readyState === 'loading') {

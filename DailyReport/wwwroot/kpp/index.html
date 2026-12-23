@@ -15,10 +15,40 @@
     <link rel="manifest" href="/kpp/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/kpp/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/kpp/icons/icon-192.png" />
-    <link rel="stylesheet" href="/kpp/app.css?v=8" />
-    <script src="/kpp/app.js?v=8" defer></script>
+    <link rel="stylesheet" href="/kpp/app.css?v=11" />
+    <script src="/kpp/app.js?v=9" defer></script>
 </head>
-<body>
+<body class="auth-locked">
+    <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+        <form class="auth-card" id="auth-form" autocomplete="off">
+            <h1 id="auth-title">Вход в модуль КПП</h1>
+            <p class="auth-lead" id="auth-lead">Введите логин и пароль пользователя охраны.</p>
+
+            <div class="auth-field">
+                <label for="auth-login">Логин</label>
+                <input id="auth-login" name="login" type="text" autocomplete="username"
+                       autocapitalize="off" spellcheck="false" required />
+            </div>
+
+            <div class="auth-field">
+                <label for="auth-password">Пароль</label>
+                <div class="password-wrap">
+                    <input id="auth-password" name="password" type="password"
+                           autocomplete="current-password" required />
+                    <button type="button" class="auth-password-toggle" id="auth-password-toggle"
+                            aria-label="Показать пароль" aria-pressed="false">Показать</button>
+                </div>
+            </div>
+
+            <div class="auth-error" id="auth-error" role="alert" hidden></div>
+            <button type="submit" class="btn btn-primary auth-submit" id="auth-submit">Войти</button>
+            <p class="auth-note" id="auth-offline-note" hidden>
+                Сервер недоступен. Вход возможен по паролю для пользователя, который уже входил
+                на этом компьютере.
+            </p>
+        </form>
+    </section>
+
     <header class="app-header">
         <div class="header-main">
             <div class="title-block">
@@ -33,6 +63,10 @@
                     <button type="button" class="btn btn-secondary" id="refresh-btn">Обновить</button>
                     <button type="button" class="btn btn-primary" id="install-btn" hidden>Установить приложение</button>
                 </div>
+                <div class="header-user" id="header-user" hidden>
+                    <span class="current-user" id="current-user"></span>
+                    <button type="button" class="btn btn-secondary" id="logout-btn">Выйти</button>
+                </div>
                 <div class="theme-switch" role="group" aria-label="Тема оформления">
                     <button type="button" class="theme-btn" id="theme-light">Светлая</button>
                     <button type="button" class="theme-btn" id="theme-dark">Тёмная</button>
@@ -44,7 +78,8 @@
     <div class="sticky-top" id="sticky-top">
         <div class="toolbar">
             <div class="search-box">
-                <input type="search" id="search-input" placeholder="Поиск по ФИО пациента"
+                <input type="text" id="search-input" placeholder="Поиск по ФИО пациента"
+                       role="searchbox" enterkeyhint="search"
                        autocomplete="off" autocapitalize="off" spellcheck="false"
                        aria-label="Поиск по ФИО пациента" />
                 <button type="button" class="search-clear" id="search-clear" hidden

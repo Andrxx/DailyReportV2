@@ -67,6 +67,7 @@ namespace DailyReport.Services.Security
                     : PageAccessResult.Allowed;
             }
 
+            if (user.Role == UserRole.Guard) return PageAccessResult.Denied;
             if (user.Role == UserRole.Admin || user.AllDepartments) return PageAccessResult.Allowed;
             return user.DepartmentId == departmentId ? PageAccessResult.Allowed : PageAccessResult.Denied;
         }
@@ -87,6 +88,7 @@ namespace DailyReport.Services.Security
                     : PageAccessResult.Allowed;
             }
 
+            if (user.Role == UserRole.Guard) return PageAccessResult.Denied;
             if (user.Role == UserRole.Admin || user.AllDepartments) return PageAccessResult.Allowed;
             return requireAllDepartmentsWhenAuthenticated ? PageAccessResult.Denied : PageAccessResult.Allowed;
         }
@@ -98,6 +100,24 @@ namespace DailyReport.Services.Security
             if (user.Role == UserRole.Admin) return true;
             if (user.Role != UserRole.Operator) return false;
             return user.AllDepartments || user.DepartmentId == departmentId;
+        }
+
+        /// <summary>
+        /// Удаление локальной записи пациента из нашей БД: доступно администратору,
+        /// сотруднику и оператору в пределах доступных им отделений.
+        /// </summary>
+        public async Task<bool> CanDeletePatientAsync(int departmentId)
+        {
+            var user = await GetCurrentUserAsync();
+            if (user is null) return false;
+
+            return user.Role switch
+            {
+                UserRole.Admin => true,
+                UserRole.Employee or UserRole.Operator =>
+                    user.AllDepartments || user.DepartmentId == departmentId,
+                _ => false
+            };
         }
 
         public async Task<List<Department>> FilterDepartmentsAsync(IEnumerable<Department> departments)
