@@ -67,14 +67,14 @@ namespace DailyReport.Services.Samson
                     AtEnd = Pair(14, 3)
                 },
                 // Сырые коды МКБ без точки — ровно так, как их присылает адаптер.
-                // Взрослые: U071 1 + J189 3 + J069 2 + J09 1 + B05 1 + A09 1 + G03 1
+                // Взрослые: U07.1 1 + J18.9 3 + J06.9 2 + J09 1 + B05 1 + A09 1 + G03 1
                 //           + A41 1 + B16 1 + I10 1 + N12 1 = 14.
-                // Дети: J069 1 + J06 2 = 3.
+                // Дети: J06.9 1 + J06 2 = 3.
                 Diagnoses = new List<SamsonDiagnosisRow>
                 {
-                    new() { Mkb = "U071", Adults = 1, Children = 0 }, // Covid-19 → U 07.1
-                    new() { Mkb = "J189", Adults = 3, Children = 0 }, // Пневмония
-                    new() { Mkb = "J069", Adults = 2, Children = 1 }, // ОРИ
+                    new() { Mkb = "U07.1", Adults = 1, Children = 0 }, // Covid-19 → U 07.1
+                    new() { Mkb = "J18.9", Adults = 3, Children = 0 }, // Пневмония
+                    new() { Mkb = "J06.9", Adults = 2, Children = 1 }, // ОРИ
                     new() { Mkb = "J09", Adults = 1, Children = 0 },  // Грипп
                     new() { Mkb = "B05", Adults = 1, Children = 0 },  // Корь
                     new() { Mkb = "A09", Adults = 1, Children = 0 },  // ОКИ

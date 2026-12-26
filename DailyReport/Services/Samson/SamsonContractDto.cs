@@ -157,7 +157,7 @@ namespace DailyReport.Services.Samson
     /// <summary>Одна запись нозологий: сырой код МКБ и число пациентов.</summary>
     public sealed class SamsonDiagnosisRow
     {
-        /// <summary>Код МКБ-10 без точки: <c>J189</c>, <c>U071</c>, <c>N12</c>.</summary>
+        /// <summary>Код МКБ-10 с точкой: <c>J18.9</c>, <c>U07.1</c>, <c>N12</c>.</summary>
         [JsonPropertyName("mkb")]
         public string? Mkb { get; set; }
 
